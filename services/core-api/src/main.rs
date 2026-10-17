@@ -10,11 +10,9 @@ use axum::{
     Router,
 };
 use std::net::SocketAddr;
-use std::sync::Arc;
 use tower_http::cors::CorsLayer;
 use tower_http::trace::TraceLayer;
 
-use ai::StubProvider;
 use state::AppState;
 
 #[tokio::main]
@@ -30,7 +28,7 @@ async fn main() {
         .filter(|email| !email.is_empty())
         .collect();
     let pool = db::create_pool(&database_url).await;
-    let state = AppState { pool, jwt_secret, admin_emails, ai_provider: Arc::new(StubProvider) };
+    let state = AppState { pool, jwt_secret, admin_emails, ai_provider: ai::provider_from_env() };
 
     let app = Router::new()
         .route("/health", get(routes::health::health))
@@ -56,10 +54,14 @@ async fn main() {
         .route("/designs/:id/like", post(routes::social::toggle_like))
         .route("/designs/:id/save", post(routes::social::toggle_save))
         .route("/designs/:id/visibility", axum::routing::patch(routes::social::set_design_visibility))
+        .route("/designs/:id/purchase", post(routes::credits::purchase_design))
+        .route("/credits/balance", get(routes::credits::credit_balance))
+        .route("/credits/topup", post(routes::credits::topup_credits))
         .route("/users/:username/follow", post(routes::social::toggle_follow))
         .route("/profiles/:username", get(routes::profile::get_profile))
         .route("/profiles/me", axum::routing::patch(routes::profile::update_my_profile))
         .route("/profiles/me/saved", get(routes::social::list_my_saved))
+        .route("/me/state/:key", get(routes::user_state::get_state).put(routes::user_state::put_state))
         .with_state(state)
         .layer(CorsLayer::permissive())
         .layer(TraceLayer::new_for_http());

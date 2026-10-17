@@ -20,7 +20,7 @@ use crate::{
 };
 
 const ALLOWED_ROLES: [&str; 3] = ["user", "creator", "provider"];
-const SIGNUP_BONUS_CREDITS: i32 = 10;
+const SIGNUP_BONUS_CREDITS: i32 = 50;
 
 #[derive(Serialize, Deserialize)]
 struct Claims {

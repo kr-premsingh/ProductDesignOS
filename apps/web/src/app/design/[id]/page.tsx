@@ -19,6 +19,7 @@ import {
   Zap
 } from "lucide-react";
 import { FeedCard } from "@/components/feed-card";
+import AuthModal from "@/components/auth-modal";
 import { categories as fallbackCategories, inspireTiles as fallbackTiles } from "@/lib/mock-data";
 import { creditsFor, fetchCategories, fetchDesigns, toTile, type Tile } from "@/lib/catalog";
 import { photoForId } from "@/lib/artwork";
@@ -39,14 +40,39 @@ export default function DesignPage() {
 function DesignPageInner() {
   const params = useParams();
   const id = String(params?.id || "");
-  const { user } = useAuth();
+  const { user, token } = useAuth();
 
   const [tiles, setTiles] = useState<Tile[]>(fallbackTiles);
   const [tile, setTile] = useState<Tile | undefined>(() => fallbackTiles.find((t) => t.id === id));
   const [activeImage, setActiveImage] = useState(0);
   const [liked, setLiked] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [added, setAdded] = useState(false);
+  const [buyState, setBuyState] = useState<"idle" | "buying" | "owned" | "error">("idle");
+  const [buyError, setBuyError] = useState<string | null>(null);
+  const [authOpen, setAuthOpen] = useState(false);
+
+  async function buyDesign() {
+    if (!token) {
+      setAuthOpen(true);
+      return;
+    }
+    setBuyState("buying");
+    setBuyError(null);
+    try {
+      const coreApiUrl = process.env.NEXT_PUBLIC_CORE_API_URL || "/core-api";
+      const res = await fetch(`${coreApiUrl}/designs/${encodeURIComponent(id)}/purchase`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ credits })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || "Purchase failed");
+      setBuyState("owned");
+    } catch (err: any) {
+      setBuyState("error");
+      setBuyError(err?.message || "Purchase failed");
+    }
+  }
 
   useEffect(() => {
     const coreApiUrl = process.env.NEXT_PUBLIC_CORE_API_URL || "/core-api";
@@ -190,15 +216,17 @@ function DesignPageInner() {
             </Link>
             <div className="grid grid-cols-2 gap-3">
               <button
-                onClick={() => setAdded(true)}
-                className={`inline-flex items-center justify-center gap-2 rounded-full border px-5 py-3.5 text-sm font-bold transition ${added ? "border-lime bg-lime text-charcoal" : "border-black/[0.15] bg-white text-[#1d1d1f] hover:border-black"}`}
+                onClick={buyDesign}
+                disabled={buyState === "buying" || buyState === "owned"}
+                className={`inline-flex items-center justify-center gap-2 rounded-full border px-5 py-3.5 text-sm font-bold transition disabled:opacity-70 ${buyState === "owned" ? "border-lime bg-lime text-charcoal" : "border-black/[0.15] bg-white text-[#1d1d1f] hover:border-black"}`}
               >
-                {added ? <><Check size={16} /> Added</> : <><ShoppingBag size={16} /> Buy this design</>}
+                {buyState === "owned" ? <><Check size={16} /> Owned</> : buyState === "buying" ? "Buying…" : <><ShoppingBag size={16} /> Buy · {credits} credits</>}
               </button>
               <Link href="/studio" className="inline-flex items-center justify-center gap-2 rounded-full border border-black/[0.15] bg-white px-5 py-3.5 text-sm font-bold text-[#1d1d1f] transition hover:border-cyan hover:text-cyan">
                 <Zap size={16} /> Generate variations
               </Link>
             </div>
+            {buyError ? <p className="text-center text-sm font-semibold text-magenta">{buyError}</p> : null}
             <div className="grid grid-cols-3 gap-3">
               <button
                 onClick={() => { const next = !liked; setLiked(next); toggleLocal("liked", next); }}
@@ -254,6 +282,8 @@ function DesignPageInner() {
           {similar.map((item) => <FeedCard key={item.id} tile={item} />)}
         </div>
       </section>
+
+      <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} />
     </main>
   );
 }

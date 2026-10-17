@@ -4,7 +4,7 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Search } from "lucide-react";
 import { FeedCard } from "@/components/feed-card";
-import { SwipeDeck, readTaste } from "@/components/swipe-deck";
+import { SwipeDeck, readTaste, hydrateTaste } from "@/components/swipe-deck";
 import { categories as fallbackCategories, inspireTiles as fallbackTiles } from "@/lib/mock-data";
 import { fetchCategories, fetchDesigns, toTile, type Tile } from "@/lib/catalog";
 
@@ -38,6 +38,7 @@ function ExplorePageInner() {
 
   // Re-rank Discover whenever a swipe verdict is recorded.
   useEffect(() => {
+    hydrateTaste();
     const bump = () => setTasteVersion((v) => v + 1);
     window.addEventListener("dooniq:taste", bump);
     return () => window.removeEventListener("dooniq:taste", bump);

@@ -27,6 +27,45 @@ function recordVerdict(tile: Tile, verdict: Verdict) {
     }
     localStorage.setItem(PREF_KEY, JSON.stringify(prefs));
     window.dispatchEvent(new CustomEvent("dooniq:taste"));
+    syncTaste(prefs);
+  } catch {}
+}
+
+/** Push the taste profile to the account when signed in (cross-device sync). */
+function syncTaste(prefs: unknown) {
+  try {
+    const raw = localStorage.getItem("pdos_auth");
+    const token = raw ? JSON.parse(raw)?.token : null;
+    if (!token) return;
+    const coreApiUrl = process.env.NEXT_PUBLIC_CORE_API_URL || "/core-api";
+    fetch(`${coreApiUrl}/me/state/taste`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ value: prefs })
+    }).catch(() => {});
+  } catch {}
+}
+
+/** Pull the server-side taste profile into localStorage on load (server wins on conflict). */
+export async function hydrateTaste(): Promise<void> {
+  try {
+    const raw = localStorage.getItem("pdos_auth");
+    const token = raw ? JSON.parse(raw)?.token : null;
+    if (!token) return;
+    const coreApiUrl = process.env.NEXT_PUBLIC_CORE_API_URL || "/core-api";
+    const res = await fetch(`${coreApiUrl}/me/state/taste`, { headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data?.value && (data.value.likes?.length || Object.keys(data.value.categories || {}).length)) {
+      const local = JSON.parse(localStorage.getItem(PREF_KEY) || '{"likes":[],"nopes":[],"categories":{}}');
+      const merged = {
+        likes: [...(local.likes || []), ...(data.value.likes || [])].filter((p, i, arr) => arr.findIndex((q: any) => q.id === p.id) === i).slice(-100),
+        nopes: [...(local.nopes || []), ...(data.value.nopes || [])].filter((p, i, arr) => arr.findIndex((q: any) => q.id === p.id) === i).slice(-100),
+        categories: { ...local.categories, ...data.value.categories }
+      };
+      localStorage.setItem(PREF_KEY, JSON.stringify(merged));
+      window.dispatchEvent(new CustomEvent("dooniq:taste"));
+    }
   } catch {}
 }
 

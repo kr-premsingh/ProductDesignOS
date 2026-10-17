@@ -97,7 +97,7 @@ pub async fn create_job(
     let mut result_ids = Vec::with_capacity(VARIANTS_PER_JOB);
     for variant in variants.into_iter().take(VARIANTS_PER_JOB) {
         let design_id = uuid::Uuid::new_v4().to_string();
-        let asset_url = store_variant_svg(&state, &design_id, &variant.svg).await;
+        let asset_url = store_variant_asset(&state, &design_id, &variant.asset).await;
         sqlx::query(
             "INSERT INTO designs (id, owner_id, category_id, source_type, remix_of_design_id, title, asset_url, prompt, visibility, tags)
              VALUES ($1, $2, $3, 'ai_generated', $4, $5, $6, $7, 'private', ARRAY[]::TEXT[])",
@@ -214,10 +214,15 @@ async fn refund_credits(state: &AppState, user_id: &str, amount: i32, job_id: &s
     Ok(())
 }
 
-/// Placeholder object-storage step (docs/05): variants are served as data URIs
-/// until S3-compatible storage is wired in.
-async fn store_variant_svg(_state: &AppState, _design_id: &str, svg: &str) -> String {
-    format!("data:image/svg+xml;utf8,{}", urlencoding(svg))
+/// Object-storage step (docs/05): hosted providers return URLs that pass through;
+/// local/stub providers return raw SVG that is served as a data URI until
+/// S3-compatible storage is wired in.
+async fn store_variant_asset(_state: &AppState, _design_id: &str, asset: &str) -> String {
+    if asset.starts_with("http://") || asset.starts_with("https://") || asset.starts_with("data:") {
+        asset.to_string()
+    } else {
+        format!("data:image/svg+xml;utf8,{}", urlencoding(asset))
+    }
 }
 
 fn urlencoding(input: &str) -> String {
