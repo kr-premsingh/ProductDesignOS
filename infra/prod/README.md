@@ -12,12 +12,23 @@ This production profile serves two sites behind Caddy on a Linux home server. Ca
 
 1. Install Docker and Docker Compose on the Linux server.
 2. Make sure ports `80` and `443` are reachable from the internet.
-3. In Cloudflare DNS, create records for both domains:
+3. **Add swap (recommended for ≤ 8 GB RAM):** building the Next.js image on the server can spike memory. A 4 GB swapfile makes builds reliable on a small machine:
+
+   ```bash
+   sudo fallocate -l 4G /swapfile
+   sudo chmod 600 /swapfile
+   sudo mkswap /swapfile
+   sudo swapon /swapfile
+   echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+   ```
+
+   (If builds are still tight, build images on another machine with `docker compose build` + `docker save`, or switch the deploy workflow to build-and-push to a registry and `docker compose pull` on the server.)
+4. In Cloudflare DNS, create records for both domains:
   - `A` record: `productdesignos.com` / `@` -> your home server public IP
   - `A` record: `dooniq.com` / `@` -> your home server public IP
   - optional `CNAME` records: `www` -> `@` for each domain
   - keep records **DNS only** while Caddy obtains its first Let's Encrypt certificate; you may enable Cloudflare proxy afterward.
-4. If the server is behind a router, forward ports `80` and `443` to the server.
+5. If the server is behind a router, forward ports `80` and `443` to the server.
 
 ## First Deploy
 
@@ -55,6 +66,12 @@ docker compose --env-file infra/prod/.env -f infra/prod/docker-compose.yml exec 
   psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" < services/api/db/migrations/006_marketplace.sql
 docker compose --env-file infra/prod/.env -f infra/prod/docker-compose.yml exec -T postgres \
   psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" < services/api/db/migrations/007_order_messages.sql
+docker compose --env-file infra/prod/.env -f infra/prod/docker-compose.yml exec -T postgres \
+  psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" < services/api/db/migrations/008_launch_catalog.sql
+docker compose --env-file infra/prod/.env -f infra/prod/docker-compose.yml exec -T postgres \
+  psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" < services/api/db/migrations/009_purchases.sql
+docker compose --env-file infra/prod/.env -f infra/prod/docker-compose.yml exec -T postgres \
+  psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" < services/api/db/migrations/010_user_state.sql
 docker compose --env-file infra/prod/.env -f infra/prod/docker-compose.yml up -d --build
 ```
 
