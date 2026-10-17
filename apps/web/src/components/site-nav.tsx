@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Compass, LogOut, User, ShoppingBag, House, WandSparkles } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import AuthModal from "@/components/auth-modal";
@@ -29,8 +29,26 @@ function SiteNavInner() {
   const { user, logout } = useAuth();
   const [openAuth, setOpenAuth] = useState(false);
   const [mobileAccountOpen, setMobileAccountOpen] = useState(false);
+  const [mobileNavCompact, setMobileNavCompact] = useState(false);
+  const navIdleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Close the account popover when navigating away on mobile.
+  useEffect(() => {
+    const handleScroll = () => {
+      setMobileNavCompact(true);
+      if (navIdleTimer.current) clearTimeout(navIdleTimer.current);
+      navIdleTimer.current = setTimeout(() => {
+        setMobileNavCompact(false);
+        navIdleTimer.current = null;
+      }, 650);
+    };
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+      if (navIdleTimer.current) clearTimeout(navIdleTimer.current);
+    };
+  }, []);
+
+  // Close the account popover when tapping outside it or navigating away.
   useEffect(() => {
     if (!mobileAccountOpen) return;
     const close = () => setMobileAccountOpen(false);
@@ -59,11 +77,41 @@ function SiteNavInner() {
           <div className="flex items-center gap-2">
             {user ? (
               <>
-                <Link href={`/profile/${user.username}`} className="flex shrink-0 items-center gap-2 rounded-full border border-black/[0.1] bg-white px-3 py-2 text-sm text-[#1d1d1f] shadow-sm transition hover:border-cyan hover:text-cyan">
+                <Link href={`/profile/${user.username}`} className="hidden shrink-0 items-center gap-2 rounded-full border border-black/[0.1] bg-white px-3 py-2 text-sm text-[#1d1d1f] shadow-sm transition hover:border-cyan hover:text-cyan md:flex">
                   <User size={16} />
-                  <span className="hidden md:inline">Profile</span>
+                  <span>Profile</span>
                 </Link>
-                <button onClick={() => logout()} className="rounded-full px-3 py-2 text-sm text-black/60 hover:bg-black/[0.05]">Sign out</button>
+                <button onClick={() => logout()} className="hidden rounded-full px-3 py-2 text-sm text-black/60 hover:bg-black/[0.05] md:block">Sign out</button>
+                <div className="relative md:hidden">
+                  <button
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setMobileAccountOpen((open) => !open);
+                    }}
+                    aria-label="Profile menu"
+                    aria-expanded={mobileAccountOpen}
+                    className="grid h-10 w-10 place-items-center rounded-full border border-black/[0.1] bg-white text-[#1d1d1f] shadow-sm transition hover:border-cyan"
+                  >
+                    <User size={18} />
+                  </button>
+                  {mobileAccountOpen ? (
+                    <div className="absolute right-0 top-[calc(100%+0.6rem)] z-50 w-44 overflow-hidden rounded-2xl border border-black/[0.08] bg-white p-1.5 shadow-[0_18px_50px_rgba(0,0,0,0.18)]">
+                      <Link
+                        href={`/profile/${user.username}`}
+                        onClick={() => setMobileAccountOpen(false)}
+                        className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold text-[#1d1d1f] transition hover:bg-black/[0.05]"
+                      >
+                        <User size={15} /> Profile
+                      </Link>
+                      <button
+                        onClick={() => { setMobileAccountOpen(false); logout(); }}
+                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold text-magenta transition hover:bg-magenta/10"
+                      >
+                        <LogOut size={15} /> Sign out
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
               </>
             ) : (
               <>
@@ -74,7 +122,7 @@ function SiteNavInner() {
         </nav>
       </header>
 
-      <nav className="fixed bottom-3 left-1/2 z-50 flex h-16 w-[calc(100%-1.5rem)] max-w-sm -translate-x-1/2 items-stretch justify-between gap-1 rounded-[22px] border border-black/[0.08] bg-[rgba(255,255,255,0.92)] px-2 py-1.5 text-black/60 shadow-[0_18px_55px_rgba(0,0,0,0.16)] backdrop-blur-2xl md:hidden">
+      <nav className={`fixed bottom-3 left-1/2 z-50 flex ${mobileNavCompact ? "h-12 w-[calc(100%-3rem)] max-w-[260px] rounded-[18px] px-1.5 py-1" : "h-16 w-[calc(100%-1.5rem)] max-w-sm rounded-[22px] px-2 py-1.5"} -translate-x-1/2 items-stretch justify-between gap-1 border border-black/[0.08] bg-[rgba(255,255,255,0.92)] text-black/60 shadow-[0_18px_55px_rgba(0,0,0,0.16)] backdrop-blur-2xl transition-[height,width,border-radius,padding] duration-300 md:hidden`}>
         {mobileLinks.map(({ label, href, icon: Icon }) => (
           <Link
             key={href}
@@ -82,48 +130,10 @@ function SiteNavInner() {
             aria-label={label}
             className="flex min-w-0 flex-1 flex-col items-center justify-center rounded-2xl px-1 py-1 text-[10px] font-medium leading-none transition hover:bg-black/[0.05] hover:text-black"
           >
-            <Icon size={18} strokeWidth={1.8} />
-            <span className="mt-1">{label}</span>
+            <Icon size={mobileNavCompact ? 20 : 18} strokeWidth={1.8} />
+            <span className={mobileNavCompact ? "sr-only" : "mt-1"}>{label}</span>
           </Link>
         ))}
-        {user ? (
-          <div className="relative min-w-0 flex-1">
-            <button
-              onClick={(event) => {
-                event.stopPropagation();
-                setMobileAccountOpen((open) => !open);
-              }}
-              aria-label="Account"
-              aria-expanded={mobileAccountOpen}
-              className="flex w-full flex-col items-center justify-center rounded-2xl px-1 py-1 text-[10px] font-medium leading-none transition hover:bg-black/[0.05] hover:text-black"
-            >
-              <User size={18} strokeWidth={1.8} />
-              <span className="mt-1">Account</span>
-            </button>
-            {mobileAccountOpen ? (
-              <div className="absolute bottom-[4.5rem] left-1/2 z-50 w-44 -translate-x-1/2 overflow-hidden rounded-2xl border border-black/[0.08] bg-white p-1.5 shadow-[0_18px_50px_rgba(0,0,0,0.18)]">
-                <Link
-                  href={`/profile/${user.username}`}
-                  onClick={() => setMobileAccountOpen(false)}
-                  className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold text-[#1d1d1f] transition hover:bg-black/[0.05]"
-                >
-                  <User size={15} /> Profile
-                </Link>
-                <button
-                  onClick={() => { setMobileAccountOpen(false); logout(); }}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold text-magenta transition hover:bg-magenta/10"
-                >
-                  <LogOut size={15} /> Sign out
-                </button>
-              </div>
-            ) : null}
-          </div>
-        ) : (
-          <button onClick={() => setOpenAuth(true)} aria-label="Account" className="flex min-w-0 flex-1 flex-col items-center justify-center rounded-2xl px-1 py-1 text-[10px] font-medium leading-none transition hover:bg-black/[0.05] hover:text-black">
-            <User size={18} strokeWidth={1.8} />
-            <span className="mt-1">Account</span>
-          </button>
-        )}
       </nav>
 
       <AuthModal open={openAuth} onClose={() => setOpenAuth(false)} />
