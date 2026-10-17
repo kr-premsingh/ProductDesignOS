@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{error::AppError, routes::auth::CurrentUser, state::AppState};
 
-const ALLOWED_KEYS: [&str; 2] = ["taste", "studio_prefs"];
+const ALLOWED_KEYS: [&str; 3] = ["taste", "studio_prefs", "studio_history"];
 
 #[derive(Serialize)]
 pub struct StateResponse {

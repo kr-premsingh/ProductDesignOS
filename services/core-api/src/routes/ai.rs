@@ -167,15 +167,21 @@ pub async fn get_job(
 }
 
 async fn debit_credits(state: &AppState, user_id: &str, cost: i32) -> Result<(), AppError> {
-    let balance: Option<i64> = sqlx::query_scalar(
+    let mut tx = state.pool.begin().await?;
+    sqlx::query_scalar::<_, String>("SELECT id FROM users WHERE id = $1 FOR UPDATE")
+        .bind(user_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let balance: Option<i32> = sqlx::query_scalar(
         "SELECT balance_after FROM credit_ledger_entries WHERE user_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1",
     )
     .bind(user_id)
-    .fetch_optional(&state.pool)
+    .fetch_optional(&mut *tx)
     .await?
-    .map(|b: i32| b as i64);
+    .map(|b| b);
 
-    let next = balance.unwrap_or(0) - cost as i64;
+    let next = balance.unwrap_or(0) - cost;
     if next < 0 {
         return Err(AppError::BadRequest("not enough credits".to_string()));
     }
@@ -186,18 +192,25 @@ async fn debit_credits(state: &AppState, user_id: &str, cost: i32) -> Result<(),
     .bind(uuid::Uuid::new_v4().to_string())
     .bind(user_id)
     .bind(-cost)
-    .bind(next as i32)
-    .execute(&state.pool)
+    .bind(next)
+    .execute(&mut *tx)
     .await?;
+    tx.commit().await?;
     Ok(())
 }
 
 async fn refund_credits(state: &AppState, user_id: &str, amount: i32, job_id: &str) -> Result<(), AppError> {
+    let mut tx = state.pool.begin().await?;
+    sqlx::query_scalar::<_, String>("SELECT id FROM users WHERE id = $1 FOR UPDATE")
+        .bind(user_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(AppError::NotFound)?;
     let balance: i32 = sqlx::query_scalar(
         "SELECT balance_after FROM credit_ledger_entries WHERE user_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1",
     )
     .bind(user_id)
-    .fetch_optional(&state.pool)
+    .fetch_optional(&mut *tx)
     .await?
     .unwrap_or(0);
 
@@ -209,8 +222,9 @@ async fn refund_credits(state: &AppState, user_id: &str, amount: i32, job_id: &s
     .bind(amount)
     .bind(balance + amount)
     .bind(job_id)
-    .execute(&state.pool)
+    .execute(&mut *tx)
     .await?;
+    tx.commit().await?;
     Ok(())
 }
 

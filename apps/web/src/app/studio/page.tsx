@@ -38,10 +38,12 @@ type JobStatus = "idle" | "running" | "complete" | "failed";
 
 type Session = {
   id: string;
+  jobId?: string;
   prompt: string;
   categorySlug: string;
   format: string;
-  variants: VariantCard[];
+  variantCount: number;
+  variants?: VariantCard[];
   createdAt: number;
 };
 
@@ -139,8 +141,41 @@ function StudioPageInner() {
   const hasSource = Boolean(sourceTile || sourceImage);
 
   useEffect(() => {
-    setHistory(loadHistory());
-  }, []);
+    const localHistory = loadHistory();
+    setHistory(localHistory);
+    if (!token) return;
+
+    const coreApiUrl = process.env.NEXT_PUBLIC_CORE_API_URL || "/core-api";
+    fetch(`${coreApiUrl}/me/state/studio_history`, { headers: { Authorization: `Bearer ${token}` } })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const remoteHistory: Session[] = Array.isArray(data?.value) ? data.value : [];
+        if (!remoteHistory.length) return;
+        const merged = new Map<string, Session>();
+        [...localHistory, ...remoteHistory].forEach((session) => {
+          const existing = merged.get(session.id);
+          merged.set(session.id, existing ? { ...session, ...existing } : session);
+        });
+        const next = [...merged.values()].sort((a, b) => b.createdAt - a.createdAt).slice(0, 12);
+        setHistory(next);
+        saveHistory(next);
+      })
+      .catch(() => {});
+  }, [token]);
+
+  function persistHistory(next: Session[]) {
+    const limited = next.slice(0, 12);
+    setHistory(limited);
+    saveHistory(limited);
+    if (!token) return;
+    const accountHistory = limited.map(({ variants: _variants, ...session }) => session);
+    const coreApiUrl = process.env.NEXT_PUBLIC_CORE_API_URL || "/core-api";
+    fetch(`${coreApiUrl}/me/state/studio_history`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ value: accountHistory })
+    }).catch(() => {});
+  }
 
   useEffect(() => {
     const coreApiUrl = process.env.NEXT_PUBLIC_CORE_API_URL || "/core-api";
@@ -291,18 +326,15 @@ function StudioPageInner() {
       setVariants(nextVariants);
       setStatus("complete");
       const session: Session = {
-        id: `${Date.now()}`,
+        id: data.job_id,
+        jobId: data.job_id,
         prompt: prompt.trim(),
         categorySlug,
         format,
-        variants: nextVariants,
+        variantCount: nextVariants.length,
         createdAt: Date.now()
       };
-      setHistory((current) => {
-        const next = [session, ...current].slice(0, 12);
-        saveHistory(next);
-        return next;
-      });
+      persistHistory([session, ...history.filter((item) => item.id !== session.id)]);
       setTimeout(() => resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
     } catch (err: any) {
       setStatus("failed");
@@ -310,21 +342,40 @@ function StudioPageInner() {
     }
   }
 
-  function restoreSession(session: Session) {
+  async function restoreSession(session: Session) {
     setPrompt(session.prompt);
     setCategorySlug(session.categorySlug);
     setFormat(session.format);
-    setVariants(session.variants);
-    setStatus("complete");
     setHistoryOpen(false);
+    if (session.variants?.length) {
+      setVariants(session.variants);
+      setStatus("complete");
+      return;
+    }
+    if (!token || !session.jobId) {
+      setError("Sign in to restore this session's generated designs.");
+      setStatus("failed");
+      return;
+    }
+    setStatus("running");
+    setError(null);
+    try {
+      const coreApiUrl = process.env.NEXT_PUBLIC_CORE_API_URL || "/core-api";
+      const response = await fetch(`${coreApiUrl}/ai/jobs/${encodeURIComponent(session.jobId)}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data?.error || "Could not restore this session");
+      setVariants(data.variants || []);
+      setStatus("complete");
+    } catch (err: any) {
+      setStatus("failed");
+      setError(err?.message || "Could not restore this session");
+    }
   }
 
   function deleteSession(id: string) {
-    setHistory((current) => {
-      const next = current.filter((s) => s.id !== id);
-      saveHistory(next);
-      return next;
-    });
+    persistHistory(history.filter((session) => session.id !== id));
   }
 
   async function copyPrompt(text: string, id: string) {
@@ -551,7 +602,7 @@ function StudioPageInner() {
                     <button onClick={() => restoreSession(session)} className="min-w-0 flex-1 text-left">
                       <p className="truncate text-sm font-semibold">{session.prompt}</p>
                       <p className="mt-0.5 text-[11px] text-black/40">
-                        {new Date(session.createdAt).toLocaleDateString()} · {session.variants.length} variants
+                        {new Date(session.createdAt).toLocaleDateString()} · {session.variantCount} variants
                       </p>
                     </button>
                     <button onClick={() => deleteSession(session.id)} aria-label="Delete session" className="text-black/25 opacity-0 transition hover:text-magenta group-hover:opacity-100">

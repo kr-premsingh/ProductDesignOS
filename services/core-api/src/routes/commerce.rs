@@ -80,9 +80,11 @@ pub async fn list_offerings(
     let offerings = sqlx::query_as::<_, Offering>(
         "SELECT o.id, o.owner_id, o.category_id, o.title, o.description, o.fulfillment_type,
                 o.pricing_type, o.price_credits, o.lead_time_days, o.status
-         FROM offerings o
+                 FROM offerings o
+                 JOIN users provider ON provider.id = o.owner_id
          LEFT JOIN categories c ON c.id = o.category_id
-         WHERE o.status = 'active' AND ($1::text IS NULL OR c.slug = $1)
+                 WHERE o.status = 'active' AND provider.provider_status = 'approved'
+                     AND ($1::text IS NULL OR c.slug = $1)
          ORDER BY o.created_at DESC LIMIT 100",
     )
     .bind(query.category)
@@ -98,6 +100,13 @@ pub async fn onboard_provider(
 ) -> Result<Json<serde_json::Value>, AppError> {
     if payload.categories.is_empty() || payload.capabilities.is_empty() || payload.portfolio.len() < 3 {
         return Err(AppError::BadRequest("categories, capabilities, and 3 portfolio links are required".to_string()));
+    }
+    let current_status: Option<String> = sqlx::query_scalar("SELECT provider_status FROM users WHERE id = $1")
+        .bind(&current_user.id)
+        .fetch_optional(&state.pool)
+        .await?;
+    if current_status.as_deref() == Some("approved") {
+        return Err(AppError::Conflict("provider is already approved".to_string()));
     }
     sqlx::query(
         "UPDATE users SET provider_categories=$2, provider_capabilities=$3, provider_portfolio=$4, provider_status='pending' WHERE id=$1",
@@ -150,7 +159,10 @@ pub async fn create_order(
     Json(payload): Json<CreateOrderPayload>,
 ) -> Result<Json<Order>, AppError> {
     if payload.brief.trim().is_empty() { return Err(AppError::BadRequest("brief is required".to_string())); }
-    let provider_id: String = sqlx::query_scalar("SELECT owner_id FROM offerings WHERE id = $1 AND status = 'active'")
+    let provider_id: String = sqlx::query_scalar(
+        "SELECT o.owner_id FROM offerings o JOIN users provider ON provider.id = o.owner_id
+         WHERE o.id = $1 AND o.status = 'active' AND provider.provider_status = 'approved'",
+    )
         .bind(&offering_id).fetch_optional(&state.pool).await?.ok_or(AppError::NotFound)?;
     if provider_id == current_user.id { return Err(AppError::BadRequest("provider cannot order their own offering".to_string())); }
     let order = sqlx::query_as::<_, Order>(
@@ -180,15 +192,116 @@ pub async fn update_order(
     Path(order_id): Path<String>,
     Json(payload): Json<UpdateOrderPayload>,
 ) -> Result<Json<Order>, AppError> {
-    let allowed = ["requested", "quoted", "accepted", "in_progress", "delivered", "completed", "cancelled"];
-    if !allowed.contains(&payload.status.as_str()) { return Err(AppError::BadRequest("invalid order status".to_string())); }
+    let mut tx = state.pool.begin().await?;
     let order = sqlx::query_as::<_, Order>(
-        "UPDATE orders SET status=$3, quoted_credits=COALESCE($4, quoted_credits), updated_at=now()
-         WHERE id=$1 AND (provider_id=$2 OR buyer_id=$2)
-         RETURNING id, buyer_id, offering_id, provider_id, brief, status, quoted_credits, platform_fee_bps",
-    ).bind(&order_id).bind(&current_user.id).bind(payload.status).bind(payload.quoted_credits)
-    .fetch_optional(&state.pool).await?.ok_or(AppError::NotFound)?;
-    Ok(Json(order))
+        "SELECT id, buyer_id, offering_id, provider_id, brief, status, quoted_credits, platform_fee_bps
+         FROM orders WHERE id = $1 FOR UPDATE",
+    )
+    .bind(&order_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(AppError::NotFound)?;
+
+    let is_buyer = order.buyer_id == current_user.id;
+    let is_provider = order.provider_id == current_user.id;
+    if !is_buyer && !is_provider {
+        return Err(AppError::NotFound);
+    }
+
+    let next_status = payload.status.as_str();
+    match (order.status.as_str(), next_status) {
+        ("requested", "quoted") if is_provider => {
+            let quote = payload.quoted_credits.filter(|value| (1..=100_000).contains(value))
+                .ok_or_else(|| AppError::BadRequest("a quote between 1 and 100000 credits is required".to_string()))?;
+            sqlx::query("UPDATE orders SET status='quoted', quoted_credits=$2, updated_at=now() WHERE id=$1")
+                .bind(&order_id).bind(quote).execute(&mut *tx).await?;
+        }
+        ("quoted", "accepted") if is_buyer => {
+            let quote = order.quoted_credits.ok_or_else(|| AppError::BadRequest("order has no quote".to_string()))?;
+            append_credit_entry(&mut tx, &order.buyer_id, -quote, "order_escrow", Some("order"), Some(&order_id)).await?;
+            sqlx::query("UPDATE orders SET status='accepted', updated_at=now() WHERE id=$1")
+                .bind(&order_id).execute(&mut *tx).await?;
+        }
+        ("accepted", "in_progress") if is_provider => {
+            sqlx::query("UPDATE orders SET status='in_progress', updated_at=now() WHERE id=$1")
+                .bind(&order_id).execute(&mut *tx).await?;
+        }
+        ("in_progress", "delivered") if is_provider => {
+            sqlx::query("UPDATE orders SET status='delivered', updated_at=now() WHERE id=$1")
+                .bind(&order_id).execute(&mut *tx).await?;
+        }
+        ("delivered", "completed") if is_buyer => {
+            let quote = order.quoted_credits.ok_or_else(|| AppError::BadRequest("order has no quote".to_string()))?;
+            let payout = ((quote as i64) * (10_000 - order.platform_fee_bps as i64) / 10_000) as i32;
+            append_credit_entry(&mut tx, &order.provider_id, payout, "order_payout", Some("order"), Some(&order_id)).await?;
+            sqlx::query("UPDATE orders SET status='completed', updated_at=now() WHERE id=$1")
+                .bind(&order_id).execute(&mut *tx).await?;
+        }
+        ("requested" | "quoted", "cancelled") if is_buyer || is_provider => {
+            sqlx::query("UPDATE orders SET status='cancelled', updated_at=now() WHERE id=$1")
+                .bind(&order_id).execute(&mut *tx).await?;
+        }
+        ("accepted" | "in_progress", "cancelled") if is_buyer || is_provider => {
+            let quote = order.quoted_credits.ok_or_else(|| AppError::BadRequest("order has no quote".to_string()))?;
+            append_credit_entry(&mut tx, &order.buyer_id, quote, "order_refund", Some("order"), Some(&order_id)).await?;
+            sqlx::query("UPDATE orders SET status='cancelled', updated_at=now() WHERE id=$1")
+                .bind(&order_id).execute(&mut *tx).await?;
+        }
+        _ => {
+            return Err(AppError::Conflict(format!("transition {} -> {} is not allowed for this participant", order.status, next_status)));
+        }
+    }
+
+    let updated = sqlx::query_as::<_, Order>(
+        "SELECT id, buyer_id, offering_id, provider_id, brief, status, quoted_credits, platform_fee_bps
+         FROM orders WHERE id = $1",
+    )
+    .bind(&order_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(updated))
+}
+
+async fn append_credit_entry(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    user_id: &str,
+    delta: i32,
+    reason: &str,
+    ref_type: Option<&str>,
+    ref_id: Option<&str>,
+) -> Result<(), AppError> {
+    // Lock account row so concurrent generation/purchase/order actions cannot
+    // spend or credit against the same stale balance.
+    sqlx::query_scalar::<_, String>("SELECT id FROM users WHERE id = $1 FOR UPDATE")
+        .bind(user_id)
+        .fetch_optional(&mut **tx)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let current: Option<i32> = sqlx::query_scalar(
+        "SELECT balance_after FROM credit_ledger_entries WHERE user_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1",
+    )
+    .bind(user_id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    let next = current.unwrap_or(0) + delta;
+    if next < 0 {
+        return Err(AppError::BadRequest("not enough credits".to_string()));
+    }
+    sqlx::query(
+        "INSERT INTO credit_ledger_entries (id, user_id, delta, balance_after, reason, ref_type, ref_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)",
+    )
+    .bind(uuid::Uuid::new_v4().to_string())
+    .bind(user_id)
+    .bind(delta)
+    .bind(next)
+    .bind(reason)
+    .bind(ref_type)
+    .bind(ref_id)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }
 
 pub async fn list_messages(
@@ -242,12 +355,12 @@ async fn require_order_participant(state: &AppState, order_id: &str, user_id: &s
 }
 
 async fn require_provider(state: &AppState, user: &CurrentUser) -> Result<(), AppError> {
-    if user.roles.iter().any(|r| r == "provider" || r == "admin") {
+    if user.roles.iter().any(|r| r == "admin") {
         return Ok(());
     }
     let status: Option<String> = sqlx::query_scalar("SELECT provider_status FROM users WHERE id = $1")
         .bind(&user.id).fetch_optional(&state.pool).await?;
-    if status.as_deref() == Some("pending") || status.as_deref() == Some("approved") {
+    if status.as_deref() == Some("approved") {
         Ok(())
     } else {
         Err(AppError::Unauthorized)

@@ -62,8 +62,7 @@ function DesignPageInner() {
       const coreApiUrl = process.env.NEXT_PUBLIC_CORE_API_URL || "/core-api";
       const res = await fetch(`${coreApiUrl}/designs/${encodeURIComponent(id)}/purchase`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ credits })
+        headers: { Authorization: `Bearer ${token}` }
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || "Purchase failed");

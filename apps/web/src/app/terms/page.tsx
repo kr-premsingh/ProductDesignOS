@@ -43,8 +43,8 @@ const sections = [
     items: [
       "Buying a design grants you a license for personal and commercial use of that design as delivered, unless the listing states otherwise.",
       "Physical fulfillment is performed by independent providers; Dooniq facilitates but is not the manufacturer.",
-      "Quotes are set by providers. Credits move from buyer to provider when you accept a quote.",
-      "If a provider cannot deliver, credits for the undelivered work are returned to your balance."
+      "Quotes are set by providers. When you accept a quote, credits are held from your balance; they are released to the provider when you confirm delivery.",
+      "If an accepted order is cancelled before delivery, the held credits are returned to your balance."
     ]
   },
   {

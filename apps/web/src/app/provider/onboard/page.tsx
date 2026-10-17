@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, BadgeCheck, Check, CheckCircle2, Clock, MessageCircle, ShieldCheck, Sparkles, Wallet } from "lucide-react";
 import { useAuth } from "@/lib/auth";
@@ -38,13 +38,33 @@ function ChipGroup({
 }
 
 export default function ProviderOnboardPage() {
-  const [submitted, setSubmitted] = useState(false);
   const [offeringCreated, setOfferingCreated] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [categories, setCategories] = useState<string[]>([]);
   const [capabilities, setCapabilities] = useState<string[]>([]);
+  const [providerStatus, setProviderStatus] = useState<string | null>(null);
+  const [statusLoading, setStatusLoading] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const { user, token } = useAuth();
+
+  useEffect(() => {
+    if (!token || !user?.username) {
+      setProviderStatus(null);
+      return;
+    }
+    const controller = new AbortController();
+    setStatusLoading(true);
+    const coreApiUrl = process.env.NEXT_PUBLIC_CORE_API_URL || "/core-api";
+    fetch(`${coreApiUrl}/profiles/${encodeURIComponent(user.username)}`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: controller.signal
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => setProviderStatus(data?.profile?.provider_status || "none"))
+      .catch(() => {})
+      .finally(() => setStatusLoading(false));
+    return () => controller.abort();
+  }, [token, user?.username]);
 
   function toggle(setter: React.Dispatch<React.SetStateAction<string[]>>) {
     return (value: string) =>
@@ -89,8 +109,28 @@ export default function ProviderOnboardPage() {
         </div>
       </section>
 
-      {/* Application form */}
+      {/* Application / approval / listing state */}
       <section className="px-4 py-12 sm:px-6 sm:py-16 lg:px-10 2xl:px-16">
+        {statusLoading ? (
+          <div className="grid min-h-48 place-items-center rounded-3xl border border-black/[0.08] bg-white text-sm text-black/45">Checking provider status…</div>
+        ) : providerStatus === "pending" ? (
+          <div className="flex items-start gap-4 rounded-3xl border border-cyan/30 bg-white p-6 shadow-sm">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-cyan/15 text-charcoal"><Clock size={19} /></span>
+            <div>
+              <h2 className="font-black">Your application is under review.</h2>
+              <p className="mt-1 text-sm leading-6 text-black/55">We’ll approve your provider profile before any offerings appear in the marketplace. You can set up an offering here once your application is approved.</p>
+            </div>
+          </div>
+        ) : providerStatus === "approved" ? (
+          <div className="grid gap-8 lg:grid-cols-[1fr_1.4fr] lg:gap-14">
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-black/40">Provider approved</p>
+              <h2 className="mt-1.5 text-2xl font-black tracking-tight sm:text-3xl">List an offering</h2>
+              <p className="mt-3 text-sm leading-6 text-black/55">Create a service buyers can request from your portfolio.</p>
+            </div>
+            <OfferingForm token={token} onCreated={() => setOfferingCreated(true)} />
+          </div>
+        ) : (
         <div className="grid gap-8 lg:grid-cols-[1fr_1.4fr] lg:gap-14">
           <div>
             <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-black/40">Step 1</p>
@@ -139,7 +179,7 @@ export default function ProviderOnboardPage() {
                   portfolio: String(form.get("portfolio") || "").split("\n").map((v) => v.trim()).filter(Boolean)
                 })
               });
-              if (response.ok) setSubmitted(true);
+              if (response.ok) setProviderStatus("pending");
               else setError((await response.json()).error || "Provider application failed.");
             }}
           >
@@ -167,21 +207,7 @@ export default function ProviderOnboardPage() {
             {error ? <p className="mt-3 text-center text-sm font-semibold text-magenta">{error}</p> : null}
           </form>
         </div>
-
-        {/* Step 2 — appears after the application is in */}
-        {submitted ? (
-          <div className="mt-14 grid gap-8 lg:grid-cols-[1fr_1.4fr] lg:gap-14">
-            <div>
-              <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-black/40">Step 2</p>
-              <h2 className="mt-1.5 text-2xl font-black tracking-tight sm:text-3xl">List your first offering</h2>
-              <p className="mt-3 flex items-start gap-2.5 text-sm leading-6 text-black/55">
-                <CheckCircle2 size={17} className="mt-0.5 shrink-0 text-lime" />
-                Application submitted for review. While it moves through approval, set up the service buyers will see in the marketplace.
-              </p>
-            </div>
-            <OfferingForm token={token} onCreated={() => setOfferingCreated(true)} />
-          </div>
-        ) : null}
+        )}
 
         {offeringCreated ? (
           <div className="mt-8 flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-lime/50 bg-lime/10 p-6">

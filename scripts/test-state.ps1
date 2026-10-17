@@ -18,6 +18,11 @@ Write-Output "put taste: $($put.value.categories.'Posters & Wall Art') liked=$($
 $get = Invoke-RestMethod "$base/me/state/taste" -Headers $H
 Write-Output "get taste: likes=$($get.value.likes.Count) categories=$($get.value.categories.PSObject.Properties.Name -join ',')"
 
+$studioHistory = @(@{ id = "job-test-1"; jobId = "job-test-1"; prompt = "Riso poster"; categorySlug = "posters"; format = "poster"; variantCount = 3; createdAt = 1 })
+$studioPut = Invoke-RestMethod -Method Put -Uri "$base/me/state/studio_history" -ContentType "application/json" -Headers $H -Body (@{ value = $studioHistory } | ConvertTo-Json -Depth 6)
+$studioGet = Invoke-RestMethod "$base/me/state/studio_history" -Headers $H
+Write-Output "studio history: saved=$($studioPut.value.Count) restored=$($studioGet.value.Count) job=$($studioGet.value[0].jobId)"
+
 # reject unknown key
 try {
   Invoke-RestMethod -Method Put -Uri "$base/me/state/evil" -ContentType "application/json" -Headers $H -Body (@{ value = @{} } | ConvertTo-Json) | Out-Null

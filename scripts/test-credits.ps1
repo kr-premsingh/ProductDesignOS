@@ -10,17 +10,22 @@ $H = @{ Authorization = "Bearer $tok" }
 $bal = Invoke-RestMethod "$base/credits/balance" -Headers $H
 Write-Output "balance after signup: $($bal.balance)"
 
-$buy = Invoke-RestMethod -Method Post -Uri "$base/designs/seed_poster_1/purchase" -ContentType "application/json" -Headers $H -Body (@{ credits = 49 } | ConvertTo-Json)
-Write-Output "purchase: ok=$($buy.ok) already_owned=$($buy.already_owned) balance=$($buy.balance)"
+$buy = Invoke-RestMethod -Method Post -Uri "$base/designs/seed_poster_1/purchase" -ContentType "application/json" -Headers $H -Body (@{ credits = 1 } | ConvertTo-Json)
+Write-Output "purchase ignoring client price: ok=$($buy.ok) spent=$($buy.credits_spent) balance=$($buy.balance)"
 
-$buy2 = Invoke-RestMethod -Method Post -Uri "$base/designs/seed_poster_1/purchase" -ContentType "application/json" -Headers $H -Body (@{ credits = 49 } | ConvertTo-Json)
+$buy2 = Invoke-RestMethod -Method Post -Uri "$base/designs/seed_poster_1/purchase" -ContentType "application/json" -Headers $H -Body (@{ credits = 1 } | ConvertTo-Json)
 Write-Output "re-buy:  already_owned=$($buy2.already_owned) balance=$($buy2.balance)"
 
-$top = Invoke-RestMethod -Method Post -Uri "$base/credits/topup" -ContentType "application/json" -Headers $H -Body (@{ credits = 200 } | ConvertTo-Json)
-Write-Output "after topup +200: balance=$($top.balance)"
+try {
+  Invoke-RestMethod -Method Post -Uri "$base/credits/topup" -ContentType "application/json" -Headers $H -Body (@{ credits = 200 } | ConvertTo-Json) | Out-Null
+  throw "top-up unexpectedly succeeded"
+} catch {
+  Write-Output "top-up blocked: $($_.ErrorDetails.Message)"
+}
 
 try {
-  Invoke-RestMethod -Method Post -Uri "$base/designs/seed_ui_1/purchase" -ContentType "application/json" -Headers $H -Body (@{ credits = 99999 } | ConvertTo-Json) | Out-Null
+  Invoke-RestMethod -Method Post -Uri "$base/designs/seed_ui_1/purchase" -Headers $H | Out-Null
+  throw "purchase should fail without enough credits"
 } catch {
-  Write-Output "overspend rejected: $($_.ErrorDetails.Message)"
+  Write-Output "insufficient funds rejected: $($_.ErrorDetails.Message)"
 }

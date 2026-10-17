@@ -33,7 +33,7 @@ export type Tile = {
 export function creditsFor(id: string) {
   let hash = 0;
   for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
-  return 49 + (hash % 150);
+  return 5 + (hash % 46);
 }
 
 export async function fetchCategories(baseUrl: string): Promise<ApiCategory[]> {

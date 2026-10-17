@@ -20,7 +20,7 @@ import { useAuth } from "@/lib/auth";
 import AuthModal from "@/components/auth-modal";
 
 type Offering = { id: string; owner_id: string; title: string; description?: string; fulfillment_type: string; pricing_type: string; price_credits?: number; lead_time_days?: number };
-type Order = { id: string; offering_id: string; brief: string; status: string; quoted_credits?: number };
+type Order = { id: string; buyer_id: string; provider_id: string; offering_id: string; brief: string; status: string; quoted_credits?: number };
 type OrderMessage = { id: string; sender_id: string; body: string; created_at: string };
 
 const FULFILLMENT_META: Record<string, { label: string; icon: typeof Package }> = {
@@ -82,7 +82,7 @@ export default function MarketplacePage() {
           {[
             { step: "01", title: "Share your brief", body: "Describe what you need — format, style, quantity, deadline. Attach the design you want made." },
             { step: "02", title: "Get a quote", body: "The provider replies with a price in credits and a timeline. Chat in-thread until it's right." },
-            { step: "03", title: "Receive it made", body: "Digital files delivered to your library, or physical pieces printed and shipped to you." }
+            { step: "03", title: "Receive and confirm", body: "The provider marks the work delivered. Confirm it to release the held credits, or message them if something needs fixing." }
           ].map((item) => (
             <div key={item.step} className="rounded-3xl border border-black/[0.07] bg-white p-6 shadow-sm">
               <p className="text-xs font-black tracking-[0.2em] text-cyan">{item.step}</p>
@@ -161,7 +161,7 @@ export default function MarketplacePage() {
           {[
             { icon: ShieldCheck, title: "Vetted providers", body: "Every provider is reviewed before their offerings go live." },
             { icon: MessageCircle, title: "In-thread chat", body: "Briefs, quotes, and files stay in one conversation." },
-            { icon: Check, title: "Credits protected", body: "Credits only move when you accept a quote." }
+            { icon: Check, title: "Credits protected", body: "Credits are held when you accept a quote and released only after you confirm delivery." }
           ].map(({ icon: Icon, title, body }) => (
             <div key={title} className="flex gap-4">
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-black/[0.04]"><Icon size={17} /></span>
@@ -256,19 +256,46 @@ function QuoteModal({ offering, token, onClose, onSent }: { offering: Offering; 
 }
 
 function OrderThread({ order, token, userId }: { order: Order; token: string | null; userId?: string }) {
+  const [currentOrder, setCurrentOrder] = useState(order);
   const [messages, setMessages] = useState<OrderMessage[]>([]);
   const [draft, setDraft] = useState("");
+  const [quote, setQuote] = useState("");
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [updating, setUpdating] = useState(false);
   const [open, setOpen] = useState(false);
   const [sending, setSending] = useState(false);
+  const isBuyer = userId === currentOrder.buyer_id;
+  const isProvider = userId === currentOrder.provider_id;
+
+  async function updateOrder(status: string, quotedCredits?: number) {
+    if (!token || updating) return;
+    setUpdating(true);
+    setActionError(null);
+    try {
+      const coreApiUrl = process.env.NEXT_PUBLIC_CORE_API_URL || "/core-api";
+      const res = await fetch(`${coreApiUrl}/orders/${currentOrder.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ status, ...(quotedCredits != null ? { quoted_credits: quotedCredits } : {}) })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || "Could not update order");
+      setCurrentOrder(data);
+    } catch (err: any) {
+      setActionError(err?.message || "Could not update order");
+    } finally {
+      setUpdating(false);
+    }
+  }
 
   useEffect(() => {
     if (!open || !token) return;
     const coreApiUrl = process.env.NEXT_PUBLIC_CORE_API_URL || "/core-api";
-    fetch(`${coreApiUrl}/orders/${order.id}/messages`, { headers: { Authorization: `Bearer ${token}` } })
+    fetch(`${coreApiUrl}/orders/${currentOrder.id}/messages`, { headers: { Authorization: `Bearer ${token}` } })
       .then((res) => res.ok ? res.json() : [])
       .then(setMessages)
       .catch(() => setMessages([]));
-  }, [open, order.id, token]);
+  }, [open, currentOrder.id, token]);
 
   async function sendMessage(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -276,7 +303,7 @@ function OrderThread({ order, token, userId }: { order: Order; token: string | n
     setSending(true);
     const coreApiUrl = process.env.NEXT_PUBLIC_CORE_API_URL || "/core-api";
     try {
-      const res = await fetch(`${coreApiUrl}/orders/${order.id}/messages`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ body: draft.trim() }) });
+      const res = await fetch(`${coreApiUrl}/orders/${currentOrder.id}/messages`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ body: draft.trim() }) });
       if (res.ok) {
         const message: OrderMessage = await res.json();
         setMessages((current) => [...current, message]);
@@ -288,11 +315,66 @@ function OrderThread({ order, token, userId }: { order: Order; token: string | n
   return (
     <article className="rounded-3xl border border-black/[0.07] bg-white p-5 text-sm shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-2xl font-medium text-[#1d1d1f]">{order.brief}</p>
+        <p className="max-w-2xl font-medium text-[#1d1d1f]">{currentOrder.brief}</p>
         <span className="rounded-full bg-cyan/15 px-3 py-1 text-xs font-bold uppercase tracking-wider text-charcoal">
-          {order.status}{order.quoted_credits ? ` · ${order.quoted_credits} credits` : ""}
+          {currentOrder.status}{currentOrder.quoted_credits ? ` · ${currentOrder.quoted_credits} credits` : ""}
         </span>
       </div>
+      {currentOrder.status === "requested" && isProvider ? (
+        <form
+          className="mt-4 flex flex-wrap gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const amount = Number(quote);
+            if (!Number.isInteger(amount) || amount < 1 || amount > 100_000) {
+              setActionError("Enter a quote from 1 to 100,000 credits.");
+              return;
+            }
+            updateOrder("quoted", amount);
+          }}
+        >
+          <input
+            value={quote}
+            onChange={(event) => setQuote(event.target.value)}
+            type="number"
+            min="1"
+            max="100000"
+            placeholder="Quote in credits"
+            className="min-w-0 flex-1 rounded-full border border-black/[0.12] bg-[#f5f5f7] px-4 py-2 text-sm outline-none focus:border-cyan"
+          />
+          <button disabled={updating} className="rounded-full bg-[#1d1d1f] px-4 py-2 text-xs font-bold text-white transition hover:bg-cyan hover:text-charcoal disabled:opacity-50">
+            {updating ? "Sending…" : "Send quote"}
+          </button>
+        </form>
+      ) : null}
+      <div className="mt-4 flex flex-wrap gap-2">
+        {currentOrder.status === "quoted" && isBuyer ? (
+          <button onClick={() => updateOrder("accepted")} disabled={updating} className="rounded-full bg-cyan px-4 py-2 text-xs font-bold text-charcoal disabled:opacity-50">
+            {updating ? "Accepting…" : `Accept quote · ${currentOrder.quoted_credits} credits`}
+          </button>
+        ) : null}
+        {currentOrder.status === "accepted" && isProvider ? (
+          <button onClick={() => updateOrder("in_progress")} disabled={updating} className="rounded-full bg-[#1d1d1f] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">
+            {updating ? "Updating…" : "Start work"}
+          </button>
+        ) : null}
+        {currentOrder.status === "in_progress" && isProvider ? (
+          <button onClick={() => updateOrder("delivered")} disabled={updating} className="rounded-full bg-[#1d1d1f] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">
+            {updating ? "Updating…" : "Mark delivered"}
+          </button>
+        ) : null}
+        {currentOrder.status === "delivered" && isBuyer ? (
+          <button onClick={() => updateOrder("completed")} disabled={updating} className="rounded-full bg-lime px-4 py-2 text-xs font-bold text-charcoal disabled:opacity-50">
+            {updating ? "Completing…" : "Accept delivery"}
+          </button>
+        ) : null}
+        {["requested", "quoted", "accepted", "in_progress"].includes(currentOrder.status) ? (
+          <button onClick={() => updateOrder("cancelled")} disabled={updating} className="rounded-full border border-black/[0.12] px-4 py-2 text-xs font-semibold text-black/55 transition hover:border-magenta hover:text-magenta disabled:opacity-50">
+            Cancel request
+          </button>
+        ) : null}
+      </div>
+      {actionError ? <p className="mt-2 text-xs font-semibold text-magenta">{actionError}</p> : null}
       <button onClick={() => setOpen((value) => !value)} className="mt-4 inline-flex items-center gap-2 text-xs font-bold text-black/50 transition hover:text-cyan">
         <MessageCircle size={15} />{open ? "Hide conversation" : "Open conversation"}
       </button>
