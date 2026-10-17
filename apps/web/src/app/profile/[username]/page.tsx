@@ -18,6 +18,7 @@ import { fetchCategories, fetchDesigns, toTile, type Tile } from "@/lib/catalog"
 import { designPhoto } from "@/lib/artwork";
 import { inspireTiles as fallbackTiles } from "@/lib/mock-data";
 import { FeedCard } from "@/components/feed-card";
+import { SuggestedPeople } from "@/components/suggested-people";
 
 type ProfileData = {
   profile: {
@@ -87,6 +88,20 @@ export default function ProfilePage({ params }: { params: { username: string } }
       });
     return () => controller.abort();
   }, [params.username]);
+
+  useEffect(() => {
+    setFollowing(false);
+    if (!token || isOwner) return;
+    const coreApiUrl = process.env.NEXT_PUBLIC_CORE_API_URL || "/core-api";
+    fetch(`${coreApiUrl}/users/${encodeURIComponent(params.username)}/follow`, {
+      headers: { Authorization: `Bearer ${token}` }
+    })
+      .then((response) => response.ok ? response.json() : null)
+      .then((result) => {
+        if (result) setFollowing(Boolean(result.active));
+      })
+      .catch(() => {});
+  }, [isOwner, params.username, token]);
 
   // Owner's saved collection — core-api when signed in, localStorage ids as fallback.
   useEffect(() => {
@@ -223,6 +238,12 @@ export default function ProfilePage({ params }: { params: { username: string } }
                   >
                     <Wand2 size={14} /> New design
                   </Link>
+                  <Link
+                    href="/publish"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.12] bg-white px-4 py-2.5 text-sm font-semibold text-black/70 shadow-sm transition hover:border-black"
+                  >
+                    <Grid2X2 size={14} /> Publish existing
+                  </Link>
                 </>
               ) : (
                 <>
@@ -275,6 +296,7 @@ export default function ProfilePage({ params }: { params: { username: string } }
 
       {/* Content */}
       <section className="mx-auto max-w-6xl px-4 py-8 sm:py-10">
+        <div className="mb-8"><SuggestedPeople title="More creators" /></div>
         {tab === "work" ? (
           designs.length ? (
             <div className="columns-2 gap-3 sm:columns-3 lg:columns-4">

@@ -1,6 +1,6 @@
 # Launch Checklist — Making Dooniq Real & Usable
 
-Status as of 2026-10-18. Deployed baseline is `7e38e24`; additional security/order changes below are local and need a commit + deploy.
+Status as of 2026-10-18. Deployed baseline is `7e38e24`; the additional MVP, publishing, and social changes below are local and need a commit + deploy.
 
 ## ✅ Done today
 
@@ -15,16 +15,19 @@ Status as of 2026-10-18. Deployed baseline is `7e38e24`; additional security/ord
 - [x] **Terms, trends, Inspire routing** — Terms page exists, trends use the light theme, `/inspire` redirects to Explore
 - [x] **Credit serialization** — purchases, AI jobs, and order transfers lock the user row to avoid concurrent overspend
 - [x] **Design trends restyled** — light theme + real photos
+- [x] **Publish existing designs** — authenticated image upload creates an owned public design visible in Explore and the owner portfolio; API smoke-tested
+- [x] **Creator discovery and following feed** — real account recommendations; Explore has public and followed-creator feeds, including follower-visible designs
+- [x] **Social notifications** — unread header count and inbox for new followers and followed-creator posts; migration 011 applied locally and read-state tested
 
 ## 🔲 Remaining (need decisions/secrets)
 
 - [ ] **Real OpenAI key** — set `OPENAI_API_KEY` in infra/docker-compose.yml env to flip Studio from stub to real images
-- [ ] **Asset storage** — OpenAI URLs expire (~1hr); download + re-host on S3/R2 before production
+- [ ] **Durable design image storage** — uploads are currently stored as data URIs in Postgres and OpenAI URLs expire (~1hr); move both to object storage before production
 - [ ] **Real credit purchases** — wire Stripe checkout + verified webhook before enabling `POST /credits/topup`
 - [ ] **Deploy** — render.yaml/docker-compose ready; pick target + secrets, deploy web+core-api+DB
 - [ ] **Image hosting** — move off Unsplash hotlinks to own CDN for licensing/reliability
 - [ ] **Auth hardening** — localStorage tokens → httpOnly cookies before real users
 - [ ] **Fix npm workspace noise** — ENOWORKSPACES/lockfile patch failures each build
 - [ ] **Error/offline states** — pages silently mock-fallback; add visible retry states
-- [ ] **Automated tests** — core purchase/order flows currently have manual integration scripts; add CI tests for them and for swipe deck/PDP/quote UI
+- [ ] **Automated tests** — purchase/order/publish/social flows have manual integration scripts; add CI coverage for them and for swipe deck/PDP/quote UI
 - [ ] **Pinterest app approval** — privacy/terms done; needs real social URLs in footer

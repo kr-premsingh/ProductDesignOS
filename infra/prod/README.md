@@ -67,6 +67,8 @@ docker compose --env-file infra/prod/.env -f infra/prod/docker-compose.yml exec 
   psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" < services/core-api/migrations/009_purchases.sql
 docker compose --env-file infra/prod/.env -f infra/prod/docker-compose.yml exec -T postgres \
   psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" < services/core-api/migrations/010_user_state.sql
+docker compose --env-file infra/prod/.env -f infra/prod/docker-compose.yml exec -T postgres \
+  psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" < services/core-api/migrations/011_notifications.sql
 docker compose --env-file infra/prod/.env -f infra/prod/docker-compose.yml up -d --build
 ```
 

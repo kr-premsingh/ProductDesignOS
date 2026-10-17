@@ -2,9 +2,12 @@
 
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Search } from "lucide-react";
+import { Globe2, Search, Users } from "lucide-react";
 import { FeedCard } from "@/components/feed-card";
 import { SwipeDeck, readTaste, hydrateTaste } from "@/components/swipe-deck";
+import { SuggestedPeople } from "@/components/suggested-people";
+import AuthModal from "@/components/auth-modal";
+import { useAuth } from "@/lib/auth";
 import { categories as fallbackCategories, inspireTiles as fallbackTiles } from "@/lib/mock-data";
 import { fetchCategories, fetchDesigns, toTile, type Tile } from "@/lib/catalog";
 
@@ -18,8 +21,13 @@ export default function ExplorePage() {
 
 function ExplorePageInner() {
   const initialCategory = useSearchParams().get("category") || "All";
+  const { user, token } = useAuth();
   const [categories, setCategories] = useState(fallbackCategories);
   const [tiles, setTiles] = useState<Tile[]>(fallbackTiles);
+  const [followingTiles, setFollowingTiles] = useState<Tile[]>([]);
+  const [followingLoading, setFollowingLoading] = useState(false);
+  const [feedMode, setFeedMode] = useState<"public" | "following">("public");
+  const [authOpen, setAuthOpen] = useState(false);
   const [filter, setFilter] = useState(initialCategory);
   const [search, setSearch] = useState("");
   const [tasteVersion, setTasteVersion] = useState(0);
@@ -36,6 +44,33 @@ function ExplorePageInner() {
       .catch(() => {});
   }, []);
 
+  useEffect(() => {
+    if (feedMode !== "following" || !token) return;
+    let active = true;
+    setFollowingLoading(true);
+    const coreApiUrl = process.env.NEXT_PUBLIC_CORE_API_URL || "/core-api";
+    Promise.all([
+      fetchCategories(coreApiUrl),
+      fetch(`${coreApiUrl}/feed/following?limit=100`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" })
+        .then((response) => {
+          if (!response.ok) throw new Error(`following feed failed: ${response.status}`);
+          return response.json();
+        })
+    ])
+      .then(([apiCategories, designs]) => {
+        if (active) setFollowingTiles(designs.map((design: Parameters<typeof toTile>[0]) => toTile(design, apiCategories)));
+      })
+      .catch(() => {
+        if (active) setFollowingTiles([]);
+      })
+      .finally(() => {
+        if (active) setFollowingLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [feedMode, token]);
+
   // Re-rank Discover whenever a swipe verdict is recorded.
   useEffect(() => {
     hydrateTaste();
@@ -45,7 +80,8 @@ function ExplorePageInner() {
   }, []);
 
   const visibleTiles = useMemo(() => {
-    const filtered = tiles.filter((tile) => {
+    const sourceTiles = feedMode === "following" ? followingTiles : tiles;
+    const filtered = sourceTiles.filter((tile) => {
       const categoryMatches = filter === "All" || tile.category === filter;
       const searchMatches = `${tile.title} ${tile.tags.join(" ")} ${tile.category}`.toLowerCase().includes(search.toLowerCase());
       return categoryMatches && searchMatches;
@@ -57,7 +93,7 @@ function ExplorePageInner() {
       const score = (t: Tile) => (taste.categories[t.category] || 0) + (taste.likes.includes(t.id) ? 5 : 0);
       return score(b) - score(a);
     });
-  }, [filter, search, tiles, tasteVersion]);
+  }, [feedMode, filter, followingTiles, search, tiles, tasteVersion]);
 
   return (
     <main className="w-full px-4 py-5 text-[#1d1d1f] sm:px-6 lg:px-10 2xl:px-16">
@@ -74,9 +110,22 @@ function ExplorePageInner() {
 
       <SwipeDeck tiles={tiles} />
 
-      <div className="mb-4 mt-8 flex items-center justify-between"><h2 className="text-lg font-bold">Discover</h2><span className="text-xs text-black/45">{visibleTiles.length} designs</span></div>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">{visibleTiles.map((tile) => <FeedCard key={tile.id} tile={tile} />)}</div>
-      {!visibleTiles.length ? <p className="py-16 text-center text-sm text-black/50">Nothing matched that. Try a different search or category.</p> : null}
+      <SuggestedPeople />
+
+      <div className="mb-4 mt-8 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-bold">{feedMode === "following" ? "From people you follow" : "Public designs"}</h2>
+          <p className="mt-0.5 text-xs text-black/45">{feedMode === "following" ? "New work from creators in your circle." : "Explore work shared by the Dooniq community."}</p>
+        </div>
+        <div className="inline-flex rounded-full border border-black/[0.1] bg-white p-1 shadow-sm" role="group" aria-label="Choose feed">
+          <button type="button" aria-pressed={feedMode === "public"} onClick={() => setFeedMode("public")} className={`inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-bold transition ${feedMode === "public" ? "bg-[#1d1d1f] text-white" : "text-black/55 hover:text-[#1d1d1f]"}`}><Globe2 size={14} /> Public</button>
+          <button type="button" aria-pressed={feedMode === "following"} onClick={() => user ? setFeedMode("following") : setAuthOpen(true)} className={`inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-bold transition ${feedMode === "following" ? "bg-[#1d1d1f] text-white" : "text-black/55 hover:text-[#1d1d1f]"}`}><Users size={14} /> Following</button>
+        </div>
+      </div>
+      {followingLoading && feedMode === "following" ? <p className="py-16 text-center text-sm text-black/45">Loading your feed…</p> : null}
+      {!followingLoading ? <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">{visibleTiles.map((tile) => <FeedCard key={tile.id} tile={tile} />)}</div> : null}
+      {!followingLoading && !visibleTiles.length ? <p className="py-16 text-center text-sm text-black/50">{feedMode === "following" ? "Follow creators to see their public and follower-only designs here." : "Nothing matched that. Try a different search or category."}</p> : null}
+      <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} />
     </main>
   );
 }

@@ -1,8 +1,9 @@
 use axum::{
-    extract::{Path, State},
+    extract::{Path, Query, State},
     Json,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use sqlx::FromRow;
 
 use crate::{
     error::AppError,
@@ -15,6 +16,87 @@ use crate::{
 pub struct OkResponse {
     ok: bool,
     active: bool,
+}
+
+#[derive(Serialize, FromRow)]
+pub struct SuggestedUser {
+    pub id: String,
+    pub username: String,
+    pub display_name: Option<String>,
+    pub avatar_url: Option<String>,
+    pub bio: Option<String>,
+    pub follower_count: i64,
+    pub design_count: i64,
+}
+
+#[derive(Deserialize)]
+pub struct ListPeopleQuery {
+    pub limit: Option<i64>,
+}
+
+pub async fn recommended_users(
+    State(state): State<AppState>,
+    current_user: CurrentUser,
+    Query(query): Query<ListPeopleQuery>,
+) -> Result<Json<Vec<SuggestedUser>>, AppError> {
+    let limit = query.limit.unwrap_or(6).clamp(1, 24);
+    let users = sqlx::query_as::<_, SuggestedUser>(
+        "SELECT u.id, u.username, u.display_name, u.avatar_url, u.bio,
+                count(DISTINCT f.follower_id)::BIGINT AS follower_count,
+                count(DISTINCT d.id)::BIGINT AS design_count
+         FROM users u
+         LEFT JOIN follows f ON f.followed_id = u.id
+         LEFT JOIN designs d ON d.owner_id = u.id AND d.visibility = 'public'
+         WHERE u.id <> $1
+           AND NOT EXISTS (
+             SELECT 1 FROM follows mine WHERE mine.follower_id = $1 AND mine.followed_id = u.id
+           )
+         GROUP BY u.id
+         ORDER BY design_count DESC, follower_count DESC, u.created_at DESC
+         LIMIT $2",
+    )
+    .bind(&current_user.id)
+    .bind(limit)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(users))
+}
+
+pub async fn following_feed(
+    State(state): State<AppState>,
+    current_user: CurrentUser,
+    Query(query): Query<ListPeopleQuery>,
+) -> Result<Json<Vec<Design>>, AppError> {
+    let limit = query.limit.unwrap_or(100).clamp(1, 100);
+    let designs = sqlx::query_as::<_, Design>(
+        "SELECT d.id, d.owner_id, d.category_id, d.source_type, d.title, d.asset_url, d.prompt, d.visibility, d.tags, d.created_at
+         FROM designs d
+         JOIN follows f ON f.followed_id = d.owner_id AND f.follower_id = $1
+         WHERE d.visibility IN ('public', 'followers')
+         ORDER BY d.created_at DESC
+         LIMIT $2",
+    )
+    .bind(&current_user.id)
+    .bind(limit)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(designs))
+}
+
+pub async fn notify_followers_about_design(
+    state: &AppState,
+    owner_id: &str,
+    design_id: &str,
+) -> Result<(), AppError> {
+    sqlx::query(
+        "INSERT INTO notifications (recipient_id, actor_id, kind, target_id)
+         SELECT follower_id, $1, 'new_design', $2 FROM follows WHERE followed_id = $1",
+    )
+    .bind(owner_id)
+    .bind(design_id)
+    .execute(&state.pool)
+    .await?;
+    Ok(())
 }
 
 /// Toggle a like on a design. Idempotent per (user, design, type).
@@ -148,8 +230,34 @@ pub async fn toggle_follow(
             .bind(&followed_id)
             .execute(&state.pool)
             .await?;
+        sqlx::query(
+            "INSERT INTO notifications (recipient_id, actor_id, kind, target_id)
+             VALUES ($1, $2, 'new_follower', $2)",
+        )
+        .bind(&followed_id)
+        .bind(&current_user.id)
+        .execute(&state.pool)
+        .await?;
     }
 
+    Ok(Json(OkResponse { ok: true, active }))
+}
+
+pub async fn get_follow_status(
+    State(state): State<AppState>,
+    current_user: CurrentUser,
+    Path(username): Path<String>,
+) -> Result<Json<OkResponse>, AppError> {
+    let active: bool = sqlx::query_scalar(
+        "SELECT EXISTS(
+           SELECT 1 FROM follows f JOIN users u ON u.id = f.followed_id
+           WHERE f.follower_id = $1 AND u.username = $2
+         )",
+    )
+    .bind(&current_user.id)
+    .bind(username)
+    .fetch_one(&state.pool)
+    .await?;
     Ok(Json(OkResponse { ok: true, active }))
 }
 
@@ -165,6 +273,14 @@ pub async fn set_design_visibility(
         return Err(AppError::BadRequest("visibility must be public | followers | private".to_string()));
     }
 
+    let previous_visibility: Option<String> = sqlx::query_scalar(
+        "SELECT visibility FROM designs WHERE id = $1 AND owner_id = $2",
+    )
+    .bind(&design_id)
+    .bind(&current_user.id)
+    .fetch_optional(&state.pool)
+    .await?;
+
     let design = sqlx::query_as::<_, Design>(
         "UPDATE designs SET visibility = $3
          WHERE id = $1 AND owner_id = $2
@@ -176,6 +292,10 @@ pub async fn set_design_visibility(
     .fetch_optional(&state.pool)
     .await?
     .ok_or(AppError::NotFound)?;
+
+    if previous_visibility.as_deref() == Some("private") && payload.visibility != "private" {
+        notify_followers_about_design(&state, &current_user.id, &design.id).await?;
+    }
 
     // Publishing also boards the design on the owner's public 'Portfolio' board (docs/03).
     if payload.visibility == "public" {

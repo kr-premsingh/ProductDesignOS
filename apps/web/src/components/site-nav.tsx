@@ -1,14 +1,16 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { Compass, LogOut, User, ShoppingBag, House, WandSparkles } from "lucide-react";
+import { Compass, LogOut, User, ShoppingBag, House, Upload, WandSparkles } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import AuthModal from "@/components/auth-modal";
 import { Logomark } from "@/components/logo";
+import { NotificationBell } from "@/components/notification-bell";
 
 const links = [
   { label: "Home", href: "/", icon: House },
   { label: "Explore", href: "/explore", icon: Compass },
+  { label: "Publish", href: "/publish", icon: Upload },
   { label: "Studio", href: "/studio", icon: WandSparkles },
   { label: "Marketplace", href: "/marketplace", icon: ShoppingBag },
   { label: "Become a provider", href: "/provider/onboard", icon: User }
@@ -17,6 +19,7 @@ const links = [
 const mobileLinks = [
   { label: "Home", href: "/", icon: House },
   { label: "Explore", href: "/explore", icon: Compass },
+  { label: "Publish", href: "/publish", icon: Upload },
   { label: "Studio", href: "/studio", icon: WandSparkles },
   { label: "Market", href: "/marketplace", icon: ShoppingBag }
 ];
@@ -77,6 +80,7 @@ function SiteNavInner() {
           <div className="flex items-center gap-2">
             {user ? (
               <>
+                <NotificationBell />
                 <Link href={`/profile/${user.username}`} className="hidden shrink-0 items-center gap-2 rounded-full border border-black/[0.1] bg-white px-3 py-2 text-sm text-[#1d1d1f] shadow-sm transition hover:border-cyan hover:text-cyan md:flex">
                   <User size={16} />
                   <span>Profile</span>
