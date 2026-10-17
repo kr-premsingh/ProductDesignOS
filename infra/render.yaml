@@ -1,11 +1,11 @@
-# Render Blueprint — free-tier deploy for productdesignos-core-api and productdesignos-api.
+# Render Blueprint — free-tier deploy for the Rust core API.
 # Connect this repo at https://dashboard.render.com/blueprints (New -> Blueprint) and Render
 # reads this file automatically. Postgres/Redis are intentionally NOT defined here — use
 # a free external Postgres (Neon/Supabase) so data survives beyond Render's free-tier limits.
 #
 # After the first deploy, set these secrets in the Render dashboard (marked sync: false below):
 #   - DATABASE_URL   (Neon/Supabase connection string, e.g. postgres://user:pass@host/db?sslmode=require)
-#   - JWT_SECRET     (share the same value across both services so tokens are portable)
+#   - JWT_SECRET
 
 services:
   - type: web
@@ -20,18 +20,4 @@ services:
         sync: false
       - key: JWT_SECRET
         sync: false
-
-  - type: web
-    name: productdesignos-api
-    env: docker
-    plan: free
-    dockerfilePath: services/api/Dockerfile
-    dockerContext: .
-    healthCheckPath: /health
-    envVars:
-      - key: DATABASE_URL
-        sync: false
-      - key: JWT_SECRET
-        sync: false
-      - key: AI_PROVIDER
-        value: stub
+# End of service definitions.

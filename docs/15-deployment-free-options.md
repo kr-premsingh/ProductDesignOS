@@ -18,7 +18,6 @@ This reduces outages but doesn't eliminate the fundamental risk of a single home
 |---|---|---|
 | `apps/web` (Next.js) | **Vercel** (Hobby, free) | Built for Next.js, git-connected auto-deploy, generous free tier, no card required |
 | `services/core-api` (Rust) | **Render** (free Web Service) | Deploys straight from `services/core-api/Dockerfile`, free instance type, no card required for free tier |
-| `services/api` (Node, legacy) | **Render** (free Web Service) | Same account, second free service, until it's fully retired per the Rust migration plan (doc 13/14) |
 | Postgres | **Neon** (free tier) | Serverless Postgres, free indefinitely (not a 30/90-day trial like some competitors), generous storage for a pilot |
 | Redis | *(skip for now)* | Nothing in the code actually uses Redis yet (no async job queue wired up) — add **Upstash** (free tier) only once the AI job queue (doc 07) is built |
 
@@ -26,18 +25,14 @@ Caveat: Render's free instances spin down after ~15 minutes idle and cold-start 
 
 ### Setup steps
 
-1. **Neon**: create a free project → copy the connection string (`postgres://...neon.tech/...?sslmode=require`). Run the 3 migration files against it once, in order, via the Neon SQL editor or `psql`:
-   - `services/api/db/migrations/001_init.sql`
-   - `services/api/db/migrations/002_catalog.sql`
-   - `services/api/db/migrations/003_auth.sql`
-2. **Render**: New → Blueprint → connect this GitHub repo → it reads [infra/render.yaml](../infra/render.yaml) and creates `productdesignos-core-api` and `productdesignos-api` as free Docker web services. After first deploy, set the secrets it asks for (`DATABASE_URL` = the Neon string, `JWT_SECRET` = any random string, same value on both services so tokens are portable).
+1. **Neon**: create a free project → copy the connection string (`postgres://...neon.tech/...?sslmode=require`). Apply every `services/core-api/migrations/*.sql` file once, in numeric order, via the Neon SQL editor or `psql`.
+2. **Render**: New → Blueprint → connect this GitHub repo → it reads [infra/render.yaml](../infra/render.yaml) and creates `productdesignos-core-api` as a free Docker web service. Set `DATABASE_URL` and `JWT_SECRET` after deploy.
 3. **Vercel**: New Project → import this repo → set **Root Directory** to `apps/web` (monorepo) → add env vars:
-   - `NEXT_PUBLIC_API_URL` = your Render `productdesignos-api` URL
    - `NEXT_PUBLIC_CORE_API_URL` = your Render `productdesignos-core-api` URL
    - `CORE_API_URL` = same core-api URL (used server-side for the landing page/SSR fetch)
 4. Push to `main` — Render and Vercel both auto-deploy on push once connected; no CI changes needed beyond what already exists.
 
 ### What changed in the repo to support this
 
-- `services/api/src/db.ts` now accepts a single `DATABASE_URL` (Neon/Supabase-style connection string) as well as the existing discrete `POSTGRES_*` vars — no behavior change for the local Docker Compose setup.
-- New [infra/render.yaml](../infra/render.yaml) Blueprint (Docker-based, matches the existing Dockerfiles — no new build config needed).
+- `services/core-api` is the only product backend; legacy Node/Fastify services have been retired.
+- New [infra/render.yaml](../infra/render.yaml) Blueprint deploys the Rust API.

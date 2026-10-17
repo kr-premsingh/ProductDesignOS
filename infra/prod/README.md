@@ -2,11 +2,6 @@
 
 This production profile serves two sites behind Caddy on a Linux home server. Caddy terminates HTTPS automatically through Let's Encrypt and routes:
 
-- `https://$COMPANY_DOMAIN/` (`productdesignos.com`) to the ProductDesignOS company site
-- `https://$PRODUCT_DOMAIN/` (`dooniq.com`) to the Dooniq product
-- `https://$PRODUCT_DOMAIN/api/*` to the Fastify API
-- `https://$PRODUCT_DOMAIN/core-api/*` to the Rust core API (proxied via the Next.js rewrite, same-origin from the browser)
-- `https://$PRODUCT_DOMAIN/health` to the API health check
 
 ## Server Prerequisites
 
@@ -55,23 +50,23 @@ Postgres init scripts only run on a **fresh** volume, so the newer migrations do
 cd /opt/productdesignos
 docker compose --env-file infra/prod/.env -f infra/prod/docker-compose.yml up -d postgres
 docker compose --env-file infra/prod/.env -f infra/prod/docker-compose.yml exec -T postgres \
-  psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" < services/api/db/migrations/002_catalog.sql
+  psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" < services/core-api/migrations/002_catalog.sql
 docker compose --env-file infra/prod/.env -f infra/prod/docker-compose.yml exec -T postgres \
-  psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" < services/api/db/migrations/003_auth.sql
+  psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" < services/core-api/migrations/003_auth.sql
 docker compose --env-file infra/prod/.env -f infra/prod/docker-compose.yml exec -T postgres \
-  psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" < services/api/db/migrations/004_ai_jobs.sql
+  psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" < services/core-api/migrations/004_ai_jobs.sql
 docker compose --env-file infra/prod/.env -f infra/prod/docker-compose.yml exec -T postgres \
-  psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" < services/api/db/migrations/005_social.sql
+  psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" < services/core-api/migrations/005_social.sql
 docker compose --env-file infra/prod/.env -f infra/prod/docker-compose.yml exec -T postgres \
-  psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" < services/api/db/migrations/006_marketplace.sql
+  psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" < services/core-api/migrations/006_marketplace.sql
 docker compose --env-file infra/prod/.env -f infra/prod/docker-compose.yml exec -T postgres \
-  psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" < services/api/db/migrations/007_order_messages.sql
+  psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" < services/core-api/migrations/007_order_messages.sql
 docker compose --env-file infra/prod/.env -f infra/prod/docker-compose.yml exec -T postgres \
-  psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" < services/api/db/migrations/008_launch_catalog.sql
+  psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" < services/core-api/migrations/008_launch_catalog.sql
 docker compose --env-file infra/prod/.env -f infra/prod/docker-compose.yml exec -T postgres \
-  psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" < services/api/db/migrations/009_purchases.sql
+  psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" < services/core-api/migrations/009_purchases.sql
 docker compose --env-file infra/prod/.env -f infra/prod/docker-compose.yml exec -T postgres \
-  psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" < services/api/db/migrations/010_user_state.sql
+  psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" < services/core-api/migrations/010_user_state.sql
 docker compose --env-file infra/prod/.env -f infra/prod/docker-compose.yml up -d --build
 ```
 
@@ -81,10 +76,5 @@ docker compose --env-file infra/prod/.env -f infra/prod/docker-compose.yml up -d
 
 Add these repository secrets in GitHub:
 
-- `DEPLOY_HOST`: public IP or DNS name for the home server
-- `DEPLOY_USER`: Linux SSH username
-- `DEPLOY_SSH_KEY`: private SSH key that can access the server
-- `DEPLOY_PORT`: SSH port, usually `22`
-- `DEPLOY_PATH`: server path, for example `/opt/productdesignos`
 
 After the first server clone and `.env` setup, the deploy workflow will pull the latest code and run Docker Compose.

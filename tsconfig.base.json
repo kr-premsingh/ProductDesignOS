@@ -14,8 +14,7 @@
     "jsx": "preserve",
     "baseUrl": ".",
     "paths": {
-      "@productdesignos/ui": ["packages/ui/src/index.ts"],
-      "@productdesignos/ai": ["services/ai/src/index.ts"]
+      "@productdesignos/ui": ["packages/ui/src/index.ts"]
     }
   }
 }

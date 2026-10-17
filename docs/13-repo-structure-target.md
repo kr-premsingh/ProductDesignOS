@@ -1,5 +1,7 @@
 # Target Repo Structure
 
+> **Status (2026-10):** This was a proposed TypeScript target layout and is superseded. The active backend is `services/core-api` (Rust/Axum); database migrations live in `services/core-api/migrations`. Legacy Node API and TypeScript AI service directories have been retired.
+
 This is the target layout for the modular-monolith design in [05-architecture.md](05-architecture.md). It's a **design doc for incremental migration**, not a one-shot rewrite — existing code keeps working while modules are introduced one at a time (start with whichever module the next build task needs, e.g., `catalog` when building the new Explore feed).
 
 ## Current state (for reference)

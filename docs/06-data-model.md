@@ -43,7 +43,7 @@ erDiagram
 - **DesignFormat** — the canvas/output plug point: `(id, categoryId, slug, name, aspectRatio?, dimensions?, outputProfile, mockupSlots?)`. Examples: YouTube thumbnail, Instagram square ad, LinkedIn banner, A4 poster, hoodie back print, cap front patch, mug wrap.
 - **Design** ("Pin") — the unit of content: `(id, ownerId, categoryId, formatId?, sourceType: 'upload'|'ai_generated'|'remix', remixOfDesignId?, assetUrl, prompt?, visibility: public|followers|private, tags[], attributes)`. This single entity is simultaneously feed content, an AI remix result, a digital export candidate, a mockup source, and (optionally later) linked to an `Offering` as its reference image.
 - **Board** — user collections; `BoardItem` links `Board` ↔ `Design`.
-- **AIJob** — `(id, userId, categoryId, type: text2image|img2img|upscale|edit, sourceDesignId?, prompt, status, creditsCost, provider, resultDesignIds[])` — matches the existing job/polling pattern in `services/api`.
+- **AIJob** — `(id, userId, categoryId, type: text2image|img2img|upscale|edit, sourceDesignId?, prompt, status, creditsCost, provider, resultDesignIds[])` — implemented by the job/polling routes in `services/core-api`.
 - **Mockup** — `(id, designId, formatId, productType?, assetUrl, status)` for previewing a design on a poster, wall, T-shirt, hoodie, cap, mug, gift, etc. before provider fulfillment exists.
 - **ProductIntent** — `(id, userId, designId, productType, geography?, notes?, status)` captures "I want this made" demand without requiring an active provider.
 - **Offering** — see doc 04 for full shape; the sellable unit (digital/physical/service), enabled after creator/provider supply exists.

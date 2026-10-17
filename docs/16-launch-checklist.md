@@ -4,6 +4,7 @@ Status as of 2026-10-18. Deployed baseline is `7e38e24`; additional security/ord
 
 ## ✅ Done today
 
+- [x] **Retire legacy Node backend** — `services/api` and `services/ai` removed; migrations moved to `services/core-api/migrations`; Compose/Render/scripts/docs now use Rust only
 - [x] **core-api running locally** — Docker (postgres + core-api) up at :4100, health ok
 - [x] **Real catalog seeded** — migration 008: 8 new categories (Posters/UI/Merch/Interiors/Social/Print/Rides/Ads) + 38 designs with category-matched photos; 42 designs / 13 categories total
 - [x] **Real AI adapter code** — `AI_PROVIDER=openai` + `OPENAI_API_KEY` activates gpt-image-1; stub remains default; live OpenAI use still needs a configured key

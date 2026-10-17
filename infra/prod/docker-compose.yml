@@ -62,7 +62,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-productdesignos}
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ../../services/api/db/migrations:/docker-entrypoint-initdb.d:ro
+      - ../../services/core-api/migrations:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pdos}"]
       interval: 5s

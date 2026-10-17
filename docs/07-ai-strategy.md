@@ -2,7 +2,7 @@
 
 ## Principle: hybrid, open-weight first, adapter-driven
 
-Goal from the brainstorm: use open-weight/open-source/local models where possible to optimize cost, without sacrificing time-to-market. The existing `services/ai` adapter pattern (deterministic stub today) is the right shape — we extend it, not replace it.
+Goal from the brainstorm: use open-weight/open-source/local models where possible to optimize cost, without sacrificing time-to-market. AI provider adapters are implemented in `services/core-api`; the deterministic stub remains the default and OpenAI image generation is opt-in by environment configuration.
 
 ## Provider abstraction
 

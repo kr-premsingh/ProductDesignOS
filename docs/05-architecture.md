@@ -1,5 +1,7 @@
 # Architecture
 
+> **Implementation note (2026-10):** This document describes the original TypeScript modular-monolith proposal. The shipped product backend is now the Rust/Axum service at `services/core-api`; the legacy TypeScript services have been removed. See [14-tech-stack.md](14-tech-stack.md) and [16-launch-checklist.md](16-launch-checklist.md) for current implementation/deployment status.
+
 ## Guiding call: modular monolith first
 
 With a 2-5 person team and a 2-3 month runway to pilot, microservices-from-day-one is the wrong trade. We keep the existing 3-service seam (`apps/web`, `services/api`, `services/ai`) but organize `services/api` as a **modular monolith** with hard internal module boundaries so we can extract a service later without a rewrite.

@@ -1,51 +1,43 @@
 # ProductDesignOS
 
-ProductDesignOS is an MVP for an individuality-first design operating system: a premium landing experience, curated Inspire feed, AI logo demo with deterministic stubs, public profiles, design trends, and provider onboarding.
+ProductDesignOS (Dooniq) is an inspiration-to-marketplace product for discovering, remixing, and commissioning designs across digital and physical categories.
 
-> **Planning v2:** The full product vision, architecture, and roadmap (discovery + AI remix + portfolio + marketplace, across multiple verticals) is being redesigned. See [docs/00-overview.md](docs/00-overview.md) before making significant product/architecture changes. The code below is the original MVP scaffold and is treated as reference only.
+See [docs/00-overview.md](docs/00-overview.md) for the product direction and [docs/16-launch-checklist.md](docs/16-launch-checklist.md) for remaining launch work.
 
 ## Monorepo & Services
 
 - Monorepo with npm workspaces
 - `apps/web`: Dooniq product frontend (Next.js, TypeScript, Tailwind CSS). It currently host-routes the ProductDesignOS company site at `productdesignos.com`; it becomes `apps/company` only when the company site needs an independent release cycle.
 - `apps/company` (planned): ProductDesignOS company frontend for brand, team, partnerships, and deals.
-- `services/core-api`: Rust/Axum product API. Owns catalog, auth, AI jobs, social/boards, and commerce modules; it is the forward path.
-- `services/api` and `services/ai`: archived legacy TypeScript MVP source; they are no longer in active workspaces or Docker Compose. The Rust core API is the deployed product backend.
+- `services/core-api`: the Rust/Axum product API. Owns catalog, auth, AI jobs, social/boards, and commerce.
+- `services/core-api/migrations`: PostgreSQL schema and seed migrations used by Docker Compose.
 - `packages/ui`: shared tokens and primitives
 - `infra`: Docker Compose and app Dockerfiles
 
-Each deployed backend service has its own Dockerfile and Compose service. The frontend split is intentionally deferred while both domains share the same deployment and data model; this avoids duplicate auth, packages, and deployments during the pilot.
+The deployed product backend is a single Rust service. The frontend split is deferred while both domains share a deployment and data model.
 
 ## Run Locally
 
+Start the complete local stack (web, Rust API, Postgres, Redis):
+
 ```bash
-npm install
-npm run dev:api
-npm run dev:web
+docker compose -f infra/docker-compose.yml up --build
 ```
 
-The web app runs on `http://localhost:3000`. The Rust core API runs on `http://localhost:4100`.
+The web app runs on `http://localhost:3000`; the Rust core API health endpoint is `http://localhost:4100/health`. For frontend-only iteration, run `npm install` then `npm run dev`; the web app expects the API at `/core-api` by default.
 
 ## Environment
 
 Create `.env.local` in `apps/web` when using a remote API:
 
 ```bash
-NEXT_PUBLIC_API_URL=http://localhost:4000
+NEXT_PUBLIC_CORE_API_URL=https://your-core-api-host
 NEXT_PUBLIC_ANALYTICS_ENABLED=false
 ```
 
-Create `.env` in `services/api`:
+For self-hosted production settings, copy `infra/prod/.env.example` to `.env` in `infra/prod` and set domains, database password, JWT secret, and optional AI provider credentials.
 
-```bash
-PORT=4000
-JWT_SECRET=replace-me
-AI_PROVIDER=stub
-OPENAI_API_KEY=
-ANTHROPIC_API_KEY=
-```
-
-No keys are required for the MVP. The AI service returns deterministic SVG logo variants when keys are missing.
+`AI_PROVIDER=stub` works without API credentials. Set `AI_PROVIDER=openai` and `OPENAI_API_KEY` in `infra/prod/.env` to enable real image generation.
 
 ## Scripts
 
@@ -57,21 +49,9 @@ npm run test
 npm run typecheck
 ```
 
-## API
-
-- `GET /api/inspire?page=&filter=`
-- `GET /api/trends`
-- `POST /api/ai/logo`
-- `GET /api/ai/job/:id`
-- `POST /api/auth/signup`
-- `POST /api/auth/login`
-- `GET /api/profile/:username`
-- `POST /api/providers`
-- `POST /api/privacy/delete`
-
 ## Seed Content
 
-Seed data lives in `services/api/src/seed.ts` and is mirrored in the web fallback data at `apps/web/src/lib/mock-data.ts`.
+Seed categories and launch designs live in `services/core-api/migrations`; the web mock catalog is only an offline fallback.
 
 ## Docker
 
@@ -87,7 +67,7 @@ bash scripts/test-stack.sh
 npm run test:docker
 ```
 
-It checks the Dooniq frontend (`3000`), legacy API (`4000`), and Rust core API (`4100`); Postgres and Redis are Compose dependencies.
+It checks the Dooniq frontend (`3000`) and Rust core API (`4100`); Postgres and Redis are Compose dependencies.
 
 ## Production Deploy
 
@@ -103,4 +83,4 @@ Point your domain DNS `A` record to the home server public IP, forward ports `80
 
 ## Notes
 
-This is a fast MVP scaffold. The next production pass should replace in-memory stores with a database, add email verification, wire real analytics, and add persistent object storage for provider portfolios.
+The MVP uses PostgreSQL for product data and credits. Before public launch, configure a real AI key, durable image storage, paid checkout, production-grade session handling, and real social/contact details.

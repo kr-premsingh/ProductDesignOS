@@ -16,8 +16,7 @@ Build the ProductDesignOS website MVP and backend services with a modern, premiu
 ## Architecture
 
 - `apps/web`: Next.js + TypeScript + Tailwind CSS
-- `services/api`: Node.js + TypeScript + Fastify
-- `services/ai`: adapter pattern for AI providers
+- `services/core-api`: Rust + Axum product API and AI provider adapters
 - `packages/ui`: shared tokens and primitives
 - `infra`: Docker Compose and deployment assets
 

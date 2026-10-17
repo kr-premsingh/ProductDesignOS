@@ -4,10 +4,8 @@ const nextConfig = {
   images: {
     remotePatterns: [{ protocol: "https", hostname: "picsum.photos" }]
   },
-  // apps/web has no /api route handlers of its own — proxy relative /api/* calls
-  // (auth, waitlist, saves/likes) to the Fastify API so client code can keep using
-  // same-origin fetches without CORS or hardcoding a host.
-  // Product requests stay same-origin and are proxied to the Rust core API.
+  // Proxy all product API calls through the Rust core API, keeping browser
+  // requests same-origin and avoiding CORS or hardcoded service hosts.
   async rewrites() {
     const coreApiUrl = process.env.CORE_API_URL || "http://localhost:4100";
     return [
