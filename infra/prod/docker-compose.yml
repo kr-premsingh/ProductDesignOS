@@ -24,6 +24,7 @@ services:
       context: ../..
       dockerfile: apps/web/Dockerfile
       args:
+        NEXT_PUBLIC_CORE_API_URL: /core-api
         CORE_API_URL: http://core-api:4100
     restart: unless-stopped
     environment:
