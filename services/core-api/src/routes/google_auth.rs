@@ -186,6 +186,10 @@ async fn find_or_create_google_user(state: &AppState, claims: &GoogleIdClaims) -
     if let Some(user) = sqlx::query_as::<_, LinkedUser>(
         "SELECT u.id, u.username, u.email FROM oauth_accounts a JOIN users u ON u.id = a.user_id WHERE a.provider = 'google' AND a.subject = $1",
     ).bind(&claims.sub).fetch_optional(&mut *tx).await? {
+        if state.admin_emails.iter().any(|email| email == &claims.email.to_lowercase()) {
+            sqlx::query("INSERT INTO user_roles (user_id, role) SELECT $1, 'admin' WHERE NOT EXISTS (SELECT 1 FROM user_roles WHERE user_id = $1 AND role = 'admin')")
+                .bind(&user.id).execute(&mut *tx).await?;
+        }
         tx.commit().await?;
         return Ok(user);
     }
@@ -217,6 +221,11 @@ async fn find_or_create_google_user(state: &AppState, claims: &GoogleIdClaims) -
         ).bind(uuid::Uuid::new_v4().to_string()).bind(&id).bind(50_i32).execute(&mut *tx).await?;
         id
     };
+
+    if state.admin_emails.iter().any(|email| email == &claims.email.to_lowercase()) {
+        sqlx::query("INSERT INTO user_roles (user_id, role) VALUES ($1, 'admin') ON CONFLICT DO NOTHING")
+            .bind(&user_id).execute(&mut *tx).await?;
+    }
 
     sqlx::query(
         "INSERT INTO oauth_accounts (provider, subject, user_id, provider_email) VALUES ('google', $1, $2, $3)",

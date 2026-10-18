@@ -19,6 +19,7 @@ Status as of 2026-10-18. Production runs on the Mac mini behind Cloudflare Tunne
 - [x] **Creator discovery and following feed** — real account recommendations; Explore has public and followed-creator feeds, including follower-visible designs
 - [x] **Social notifications** — unread header count and inbox for new followers and followed-creator posts; migration 011 applied locally and read-state tested
 - [x] **Mac mini migration** — production data restored, ARM64 images built, Cloudflare Tunnel and public hostnames verified; Ubuntu connector disabled
+- [x] **Google OIDC foundation** — Google authorization-code + PKCE, account linking, HttpOnly sessions, migration 012, and production credentials deployed; redirect and status smoke-tested
 
 ## 🔲 Remaining (need decisions/secrets)
 
@@ -26,7 +27,7 @@ Status as of 2026-10-18. Production runs on the Mac mini behind Cloudflare Tunne
 - [ ] **Durable design image storage** — uploads are currently stored as data URIs in Postgres and OpenAI URLs expire (~1hr); move both to object storage before production
 - [ ] **Real credit purchases** — wire Stripe checkout + verified webhook before enabling `POST /credits/topup`
 - [ ] **Image hosting** — move off Unsplash hotlinks to own CDN for licensing/reliability
-- [ ] **Enable Google OIDC in production** — flow and HttpOnly session cookies are implemented; configure Google credentials, apply migration 012, deploy, and verify callback/account linking
+- [ ] **Verify fresh Google account** — complete a new Google sign-in after the user reset and confirm the verified-email account link and profile photo
 - [ ] **Auth hardening before broader launch** — add CSRF and session-revocation coverage, rate limits, and review cookie/session behavior before real users
 - [ ] **Fix npm workspace noise** — ENOWORKSPACES/lockfile patch failures each build
 - [ ] **Error/offline states** — pages silently mock-fallback; add visible retry states

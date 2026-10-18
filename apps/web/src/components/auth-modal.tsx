@@ -1,8 +1,19 @@
 "use client";
 
 import { useEffect, useState } from 'react';
-import { Chrome, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
+
+function GoogleMark() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 48 48" className="h-[18px] w-[18px] shrink-0">
+      <path fill="#4285F4" d="M43.6 24.5c0-1.6-.1-3.1-.4-4.5H24v8.5h11c-.5 2.7-2 5-4.3 6.5v5.3h7c4.1-3.8 6.4-9.4 6.4-15.8z" />
+      <path fill="#34A853" d="M24 44c5.9 0 10.9-2 14.6-5.4l-7-5.3c-2 1.3-4.6 2.2-7.6 2.2-5.8 0-10.7-3.9-12.5-9.1h-7.2v5.5C8 39.3 15.3 44 24 44z" />
+      <path fill="#FBBC05" d="M11.5 26.4c-.5-1.4-.8-2.9-.8-4.4s.3-3 .8-4.4v-5.5H4.3C2.8 14.9 2 18.3 2 22s.8 7.1 2.3 9.9l7.2-5.5z" />
+      <path fill="#EA4335" d="M24 8.5c3.2 0 5.9 1.1 8.1 3.2l6.1-6.1C34.5 2 29.6 0 24 0 15.3 0 8 4.7 4.3 11.6l7.2 5.5C13.3 11.9 18.2 8.5 24 8.5z" />
+    </svg>
+  );
+}
 
 export function AuthModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { login, signup } = useAuth();
@@ -54,7 +65,7 @@ export function AuthModal({ open, onClose }: { open: boolean; onClose: () => voi
               onClick={() => window.location.assign('/core-api/auth/google/start')}
               className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-white/15 bg-white px-4 py-3 text-sm font-semibold text-charcoal transition hover:border-cyan"
             >
-              <Chrome size={17} /> Continue with Google
+              <GoogleMark /> Continue with Google
             </button>
             <div className="my-4 flex items-center gap-3 text-[10px] font-semibold uppercase tracking-wider text-white/35">
               <span className="h-px flex-1 bg-white/10" /> or use email <span className="h-px flex-1 bg-white/10" />
