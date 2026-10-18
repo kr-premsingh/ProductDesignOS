@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Instagram, Twitter, Youtube, Music2, Pin } from "lucide-react";
+import { Instagram, Linkedin, Twitter } from "lucide-react";
 import { Logomark } from "@/components/logo";
 
 const exploreLinks = [
@@ -21,11 +21,9 @@ const legalLinks = [
 ];
 
 const socials = [
-  { label: "Pinterest", href: "https://www.pinterest.com/dooniq", icon: Pin },
-  { label: "Instagram", href: "https://www.instagram.com/dooniq", icon: Instagram },
-  { label: "TikTok", href: "https://www.tiktok.com/@dooniq", icon: Music2 },
-  { label: "X", href: "https://x.com/dooniq", icon: Twitter },
-  { label: "YouTube", href: "https://www.youtube.com/@dooniq", icon: Youtube }
+  { label: "LinkedIn", href: "https://www.linkedin.com/company/productdesignos/", icon: Linkedin },
+  { label: "Instagram", href: "https://www.instagram.com/productdesignos/", icon: Instagram },
+  { label: "X", href: "https://x.com/premstwt", icon: Twitter }
 ];
 
 export function SiteFooter() {
@@ -51,6 +49,7 @@ export function SiteFooter() {
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={label}
+                  title={label}
                   className="grid h-10 w-10 place-items-center rounded-full border border-black/[0.1] bg-white text-black/60 shadow-sm transition hover:border-black hover:text-black"
                 >
                   <Icon size={16} strokeWidth={1.8} />
