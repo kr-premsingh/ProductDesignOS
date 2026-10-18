@@ -47,9 +47,19 @@ pub struct ProfileResponse {
 
 #[derive(Deserialize)]
 pub struct UpdateProfilePayload {
+    pub username: Option<String>,
     pub display_name: Option<String>,
     pub bio: Option<String>,
     pub avatar_url: Option<String>,
+}
+
+#[derive(Serialize, FromRow)]
+pub struct ConnectionProfile {
+    pub id: String,
+    pub username: String,
+    pub display_name: Option<String>,
+    pub avatar_url: Option<String>,
+    pub created_at: chrono::DateTime<chrono::Utc>,
 }
 
 pub async fn get_profile(
@@ -95,20 +105,72 @@ pub async fn update_my_profile(
     current_user: CurrentUser,
     Json(payload): Json<UpdateProfilePayload>,
 ) -> Result<Json<PortfolioProfile>, AppError> {
+    let username = payload.username.map(|value| value.trim().to_ascii_lowercase());
+    if let Some(username) = &username {
+        if !(3..=30).contains(&username.len()) || !username.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_') {
+            return Err(AppError::BadRequest("username must be 3-30 characters using letters, numbers, or underscores".to_string()));
+        }
+        let taken: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE lower(username) = $1 AND id <> $2)")
+            .bind(username)
+            .bind(&current_user.id)
+            .fetch_one(&state.pool)
+            .await?;
+        if taken {
+            return Err(AppError::Conflict("that username is already taken".to_string()));
+        }
+    }
     let display_name = payload.display_name.map(|value| value.trim().to_string()).filter(|value| !value.is_empty());
     let bio = payload.bio.map(|value| value.trim().to_string()).filter(|value| !value.is_empty());
     let avatar_url = payload.avatar_url.map(|value| value.trim().to_string()).filter(|value| !value.is_empty());
-    let profile = sqlx::query_as::<_, PortfolioProfile>(
-        "UPDATE users SET display_name = COALESCE($2, display_name), bio = COALESCE($3, bio), avatar_url = COALESCE($4, avatar_url)
+    let profile_result = sqlx::query_as::<_, PortfolioProfile>(
+        "UPDATE users SET username = COALESCE($2, username), display_name = COALESCE($3, display_name), bio = COALESCE($4, bio), avatar_url = COALESCE($5, avatar_url)
          WHERE id = $1
          RETURNING id, username, display_name, bio, avatar_url, provider_status, provider_categories, provider_capabilities, provider_portfolio",
     )
     .bind(&current_user.id)
+    .bind(username)
     .bind(display_name)
     .bind(bio)
     .bind(avatar_url)
     .fetch_optional(&state.pool)
-    .await?
-    .ok_or(AppError::NotFound)?;
+    .await;
+    let profile = match profile_result {
+        Ok(Some(profile)) => profile,
+        Ok(None) => return Err(AppError::NotFound),
+        Err(sqlx::Error::Database(error)) if error.is_unique_violation() => {
+            return Err(AppError::Conflict("that username is already taken".to_string()));
+        }
+        Err(error) => return Err(error.into()),
+    };
     Ok(Json(profile))
+}
+
+pub async fn list_my_followers(
+    State(state): State<AppState>,
+    current_user: CurrentUser,
+) -> Result<Json<Vec<ConnectionProfile>>, AppError> {
+    let users = sqlx::query_as::<_, ConnectionProfile>(
+        "SELECT u.id, u.username, u.display_name, u.avatar_url, f.created_at
+         FROM follows f JOIN users u ON u.id = f.follower_id
+         WHERE f.followed_id = $1 ORDER BY f.created_at DESC",
+    )
+    .bind(&current_user.id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(users))
+}
+
+pub async fn list_my_following(
+    State(state): State<AppState>,
+    current_user: CurrentUser,
+) -> Result<Json<Vec<ConnectionProfile>>, AppError> {
+    let users = sqlx::query_as::<_, ConnectionProfile>(
+        "SELECT u.id, u.username, u.display_name, u.avatar_url, f.created_at
+         FROM follows f JOIN users u ON u.id = f.followed_id
+         WHERE f.follower_id = $1 ORDER BY f.created_at DESC",
+    )
+    .bind(&current_user.id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(users))
 }

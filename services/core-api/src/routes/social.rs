@@ -261,6 +261,27 @@ pub async fn get_follow_status(
     Ok(Json(OkResponse { ok: true, active }))
 }
 
+pub async fn unfollow_user(
+    State(state): State<AppState>,
+    current_user: CurrentUser,
+    Path(username): Path<String>,
+) -> Result<Json<OkResponse>, AppError> {
+    let followed_id: Option<String> = sqlx::query_scalar("SELECT id FROM users WHERE username = $1")
+        .bind(&username)
+        .fetch_optional(&state.pool)
+        .await?;
+    let followed_id = followed_id.ok_or(AppError::NotFound)?;
+    if followed_id == current_user.id {
+        return Err(AppError::BadRequest("cannot unfollow yourself".to_string()));
+    }
+    sqlx::query("DELETE FROM follows WHERE follower_id = $1 AND followed_id = $2")
+        .bind(&current_user.id)
+        .bind(&followed_id)
+        .execute(&state.pool)
+        .await?;
+    Ok(Json(OkResponse { ok: true, active: false }))
+}
+
 /// Publish a design the caller owns (make it visible on the public feed),
 /// or set it back to private with visibility='private'.
 pub async fn set_design_visibility(

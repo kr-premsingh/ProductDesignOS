@@ -243,7 +243,6 @@ pub async fn migrate_session(
     State(state): State<AppState>,
     current_user: CurrentUser,
 ) -> Result<Response, AppError> {
-    let token = issue_token(&state.jwt_secret, &current_user.id, &current_user.username, &current_user.roles)?;
     let row = sqlx::query_as::<_, (String, String, String)>(
         "SELECT id, username, email FROM users WHERE id = $1",
     )
@@ -251,6 +250,7 @@ pub async fn migrate_session(
     .fetch_optional(&state.pool)
     .await?
     .ok_or(AppError::Unauthorized)?;
+    let token = issue_token(&state.jwt_secret, &row.0, &row.1, &current_user.roles)?;
     let mut response = Json(PublicUser { id: row.0, username: row.1, email: row.2, roles: current_user.roles }).into_response();
     set_session_cookie(&mut response, &token)?;
     Ok(response)

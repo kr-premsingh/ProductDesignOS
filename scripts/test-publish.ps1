@@ -1,5 +1,5 @@
 $ErrorActionPreference = "Stop"
-$base = "http://localhost:4100"
+$base = if ($env:PDOS_CORE_API_URL) { $env:PDOS_CORE_API_URL } else { "http://localhost:4100" }
 $run = [guid]::NewGuid().ToString("N").Substring(0, 8)
 $username = "artist$run"
 $followerName = "follower$run"
@@ -36,6 +36,10 @@ $follow = Invoke-RestMethod -Method Post -Uri "$base/users/$username/follow" -He
 Assert-True $follow.active "Follow action did not activate"
 $followStatus = Invoke-RestMethod -Uri "$base/users/$username/follow" -Headers $followerHeaders
 Assert-True $followStatus.active "Follow status endpoint did not reflect the follow"
+$followingList = Invoke-RestMethod -Uri "$base/profiles/me/following" -Headers $followerHeaders
+Assert-True ([bool]($followingList | Where-Object { $_.id -eq $auth.user.id })) "Owner following list omitted a followed user"
+$followersList = Invoke-RestMethod -Uri "$base/profiles/me/followers" -Headers $headers
+Assert-True ([bool]($followersList | Where-Object { $_.id -eq $followerAuth.user.id })) "Owner followers list omitted a follower"
 $suggestionsAfterFollow = Invoke-RestMethod -Uri "$base/users/recommended" -Headers $followerHeaders
 Assert-True (-not [bool]($suggestionsAfterFollow | Where-Object { $_.id -eq $auth.user.id })) "Already-followed creator remained recommended"
 
@@ -45,6 +49,12 @@ $followingFeed = Invoke-RestMethod -Uri "$base/feed/following" -Headers $followe
 Assert-True ([bool]($followingFeed | Where-Object { $_.id -eq $followedDesign.id })) "Following feed omitted a followed creator's public design"
 Assert-True (-not [bool]($followingFeed | Where-Object { $_.id -eq $privateDesign.id })) "Following feed exposed a private design"
 Assert-True (-not [bool]($followingFeed | Where-Object { $_.id -eq $otherDesign.id })) "Following feed included a non-followed creator's design"
+
+Invoke-RestMethod -Method Delete -Uri "$base/users/$username/follow" -Headers $followerHeaders | Out-Null
+$followingAfterUnfollow = Invoke-RestMethod -Uri "$base/profiles/me/following" -Headers $followerHeaders
+Assert-True (-not [bool]($followingAfterUnfollow | Where-Object { $_.id -eq $auth.user.id })) "Unfollow did not remove the creator from Following"
+$statusAfterUnfollow = Invoke-RestMethod -Uri "$base/users/$username/follow" -Headers $followerHeaders
+Assert-True (-not $statusAfterUnfollow.active) "Follow status remained active after unfollow"
 
 $artistNotifications = Invoke-RestMethod -Uri "$base/notifications" -Headers $headers
 Assert-True ($artistNotifications.unread_count -eq 1 -and $artistNotifications.notifications[0].kind -eq "new_follower") "New-follower notification was missing"
@@ -65,4 +75,21 @@ try {
   $invalidRejected = $true
 }
 Assert-True $invalidRejected "Invalid category was unexpectedly accepted"
-Write-Output "publish, recommendations, follow feed, and notifications passed"
+
+$newUsername = "renamed$run"
+$renamedProfile = Invoke-RestMethod -Method Patch -Uri "$base/profiles/me" -ContentType "application/json" -Headers $headers -Body (@{ username = $newUsername } | ConvertTo-Json)
+Assert-True ($renamedProfile.username -eq $newUsername) "Profile handle did not update"
+$me = Invoke-RestMethod -Uri "$base/auth/me" -Headers $headers
+Assert-True ($me.username -eq $newUsername) "Authenticated session did not reflect the new handle"
+$renamedPublicProfile = Invoke-RestMethod -Uri "$base/profiles/$newUsername"
+Assert-True ($renamedPublicProfile.profile.username -eq $newUsername) "Renamed public profile was not found"
+
+$duplicateRejected = $false
+try {
+  Invoke-RestMethod -Method Patch -Uri "$base/profiles/me" -ContentType "application/json" -Headers $headers -Body (@{ username = $otherName } | ConvertTo-Json) | Out-Null
+} catch {
+  if ([int]$_.Exception.Response.StatusCode -ne 409) { throw }
+  $duplicateRejected = $true
+}
+Assert-True $duplicateRejected "An existing username was unexpectedly accepted"
+Write-Output "publish, recommendations, owner connections, unfollow, handle updates, and notifications passed"

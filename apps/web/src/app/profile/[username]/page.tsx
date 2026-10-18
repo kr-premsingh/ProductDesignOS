@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   Bookmark,
@@ -10,6 +11,8 @@ import {
   Link as LinkIcon,
   Package,
   Pencil,
+  X,
+  Users,
   UserPlus,
   Wand2
 } from "lucide-react";
@@ -38,6 +41,8 @@ type ProfileData = {
 };
 
 type Tab = "work" | "saved" | "services";
+type ConnectionsView = "followers" | "following";
+type ConnectionProfile = { id: string; username: string; display_name?: string; avatar_url?: string; created_at: string };
 
 function demoProfile(username: string): ProfileData {
   return {
@@ -62,7 +67,8 @@ function demoProfile(username: string): ProfileData {
 }
 
 export default function ProfilePage({ params }: { params: { username: string } }) {
-  const { user, token } = useAuth();
+  const router = useRouter();
+  const { user, token, refreshUser } = useAuth();
   const [data, setData] = useState<ProfileData | null>(null);
   const [error, setError] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -70,6 +76,7 @@ export default function ProfilePage({ params }: { params: { username: string } }
   const [following, setFollowing] = useState(false);
   const [followBusy, setFollowBusy] = useState(false);
   const [savedTiles, setSavedTiles] = useState<Tile[]>([]);
+  const [connectionsView, setConnectionsView] = useState<ConnectionsView | null>(null);
   const isOwner = user?.username === params.username;
 
   useEffect(() => {
@@ -219,8 +226,21 @@ export default function ProfilePage({ params }: { params: { username: string } }
               ) : null}
               <div className="mt-4 flex gap-6 text-sm text-black/55">
                 <span><b className="mr-1 text-base font-black text-[#1d1d1f]">{designs.length}</b>designs</span>
-                <span><b className="mr-1 text-base font-black text-[#1d1d1f]">{followerCount}</b>followers</span>
-                <span><b className="mr-1 text-base font-black text-[#1d1d1f]">{data.following_count}</b>following</span>
+                {isOwner ? (
+                  <>
+                    <button type="button" onClick={() => setConnectionsView("followers")} className="transition hover:text-cyan" aria-label={`View ${followerCount} followers`}>
+                      <b className="mr-1 text-base font-black text-[#1d1d1f]">{followerCount}</b>followers
+                    </button>
+                    <button type="button" onClick={() => setConnectionsView("following")} className="transition hover:text-cyan" aria-label={`View ${data.following_count} following`}>
+                      <b className="mr-1 text-base font-black text-[#1d1d1f]">{data.following_count}</b>following
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <span><b className="mr-1 text-base font-black text-[#1d1d1f]">{followerCount}</b>followers</span>
+                    <span><b className="mr-1 text-base font-black text-[#1d1d1f]">{data.following_count}</b>following</span>
+                  </>
+                )}
               </div>
             </div>
             <div className="flex shrink-0 gap-2">
@@ -268,9 +288,13 @@ export default function ProfilePage({ params }: { params: { username: string } }
             <EditProfileForm
               profile={profile}
               token={token}
-              onSaved={(update) => {
+              onSaved={async (update) => {
                 setData((current) => (current ? { ...current, profile: { ...current.profile, ...update } } : current));
                 setEditing(false);
+                await refreshUser().catch(() => null);
+                if (update.username && update.username !== params.username) {
+                  router.replace(`/profile/${encodeURIComponent(update.username)}`, { scroll: false });
+                }
               }}
               onCancel={() => setEditing(false)}
             />
@@ -293,6 +317,15 @@ export default function ProfilePage({ params }: { params: { username: string } }
           </div>
         </div>
       </section>
+
+      {isOwner && token && connectionsView ? (
+        <ConnectionsDialog
+          view={connectionsView}
+          token={token}
+          onClose={() => setConnectionsView(null)}
+          onUnfollow={() => setData((current) => current ? { ...current, following_count: Math.max(0, current.following_count - 1) } : current)}
+        />
+      ) : null}
 
       {/* Content */}
       <section className="mx-auto max-w-6xl px-4 py-8 sm:py-10">
@@ -427,7 +460,7 @@ function EditProfileForm({
 }: {
   profile: ProfileData["profile"];
   token: string | null;
-  onSaved: (update: Partial<ProfileData["profile"]>) => void;
+  onSaved: (update: Partial<ProfileData["profile"]>) => void | Promise<void>;
   onCancel: () => void;
 }) {
   const [saving, setSaving] = useState(false);
@@ -445,13 +478,15 @@ function EditProfileForm({
         method: "PATCH",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({
+          username: form.get("username"),
           display_name: form.get("display_name"),
           bio: form.get("bio"),
           avatar_url: form.get("avatar_url")
         })
       });
-      if (!response.ok) throw new Error("Could not save profile.");
-      onSaved(await response.json());
+      const result = await response.json();
+      if (!response.ok) throw new Error(result?.error || "Could not save profile.");
+      await onSaved(result);
     } catch (err: any) {
       setError(err?.message || "Could not save profile.");
       setSaving(false);
@@ -460,6 +495,22 @@ function EditProfileForm({
 
   return (
     <form onSubmit={saveProfile} className="mt-7 grid gap-3 rounded-3xl border border-black/[0.08] bg-[#f5f5f7] p-5 sm:grid-cols-2 sm:p-6">
+      <label className="block text-xs font-bold uppercase tracking-[0.14em] text-black/45 sm:col-span-2">
+        Username
+        <span className="mt-1.5 flex items-center rounded-2xl border border-black/[0.12] bg-white px-4 text-sm font-normal normal-case tracking-normal text-black/45 focus-within:border-cyan">
+          <span className="select-none">@</span>
+          <input
+            name="username"
+            required
+            minLength={3}
+            maxLength={30}
+            pattern="[A-Za-z0-9_]{3,30}"
+            defaultValue={profile.username}
+            className="w-full bg-transparent py-3 pl-1 text-sm text-[#1d1d1f] outline-none"
+            aria-label="Username"
+          />
+        </span>
+      </label>
       <input
         name="display_name"
         defaultValue={profile.display_name || ""}
@@ -488,5 +539,108 @@ function EditProfileForm({
         </button>
       </div>
     </form>
+  );
+}
+
+function ConnectionsDialog({
+  view,
+  token,
+  onClose,
+  onUnfollow
+}: {
+  view: ConnectionsView;
+  token: string;
+  onClose: () => void;
+  onUnfollow: () => void;
+}) {
+  const [people, setPeople] = useState<ConnectionProfile[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [busyUsername, setBusyUsername] = useState<string | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const coreApiUrl = process.env.NEXT_PUBLIC_CORE_API_URL || "/core-api";
+    fetch(`${coreApiUrl}/profiles/me/${view}`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: "no-store",
+      signal: controller.signal
+    })
+      .then(async (response) => {
+        const result = await response.json();
+        if (!response.ok) throw new Error(result?.error || "Could not load this list.");
+        return result as ConnectionProfile[];
+      })
+      .then(setPeople)
+      .catch((cause) => {
+        if (cause?.name !== "AbortError") setError(cause?.message || "Could not load this list.");
+      })
+      .finally(() => setLoading(false));
+    return () => controller.abort();
+  }, [token, view]);
+
+  async function unfollow(username: string) {
+    if (busyUsername) return;
+    setBusyUsername(username);
+    setError(null);
+    try {
+      const coreApiUrl = process.env.NEXT_PUBLIC_CORE_API_URL || "/core-api";
+      const response = await fetch(`${coreApiUrl}/users/${encodeURIComponent(username)}/follow`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result?.error || "Could not unfollow this account.");
+      setPeople((current) => current.filter((person) => person.username !== username));
+      onUnfollow();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not unfollow this account.");
+    } finally {
+      setBusyUsername(null);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/45 p-4 backdrop-blur-sm" onMouseDown={onClose}>
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="connections-title"
+        className="flex max-h-[min(80vh,38rem)] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <header className="flex items-center justify-between border-b border-black/[0.07] px-5 py-4">
+          <h2 id="connections-title" className="flex items-center gap-2 text-base font-black text-[#1d1d1f]">
+            <Users size={17} className="text-cyan" /> {view === "followers" ? "Your followers" : "Following"}
+          </h2>
+          <button type="button" onClick={onClose} aria-label="Close connections" className="grid h-9 w-9 place-items-center rounded-full text-black/45 transition hover:bg-black/[0.05] hover:text-black">
+            <X size={17} />
+          </button>
+        </header>
+        <div className="min-h-32 overflow-y-auto p-3">
+          {loading ? <p className="py-10 text-center text-sm text-black/45">Loading…</p> : null}
+          {!loading && !error && !people.length ? <p className="py-10 text-center text-sm text-black/45">No {view} yet.</p> : null}
+          {people.map((person) => (
+            <div key={person.id} className="flex items-center gap-3 rounded-xl px-2 py-2 transition hover:bg-black/[0.03]">
+              <Link href={`/profile/${encodeURIComponent(person.username)}`} onClick={onClose} className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-full bg-[#eef7f7] text-sm font-black text-[#1d1d1f]">
+                {person.avatar_url ? <img src={person.avatar_url} alt="" className="h-full w-full object-cover" /> : person.username.slice(0, 1).toUpperCase()}
+              </Link>
+              <div className="min-w-0 flex-1">
+                <Link href={`/profile/${encodeURIComponent(person.username)}`} onClick={onClose} className="block truncate text-sm font-bold text-[#1d1d1f] hover:underline">
+                  {person.display_name || person.username}
+                </Link>
+                <p className="truncate text-xs text-black/45">@{person.username}</p>
+              </div>
+              {view === "following" ? (
+                <button type="button" onClick={() => void unfollow(person.username)} disabled={busyUsername !== null} className="rounded-full border border-black/[0.12] px-3 py-2 text-xs font-semibold text-black/65 transition hover:border-magenta hover:text-magenta disabled:opacity-50">
+                  {busyUsername === person.username ? "…" : "Unfollow"}
+                </button>
+              ) : null}
+            </div>
+          ))}
+          {error ? <p role="alert" className="px-2 py-3 text-sm font-semibold text-magenta">{error}</p> : null}
+        </div>
+      </section>
+    </div>
   );
 }

@@ -18,6 +18,7 @@ Status as of 2026-10-18. Production runs on the Mac mini behind Cloudflare Tunne
 - [x] **Publish existing designs** — authenticated image upload creates an owned public design visible in Explore and the owner portfolio; API smoke-tested
 - [x] **Creator discovery and following feed** — real account recommendations; Explore has public and followed-creator feeds, including follower-visible designs
 - [x] **Social notifications** — unread header count and inbox for new followers and followed-creator posts; migration 011 applied locally and read-state tested
+- [x] **Owner profile controls** — case-insensitive handle changes, private follower/following lists, and unfollow action; integration-tested
 - [x] **Mac mini migration** — production data restored, ARM64 images built, Cloudflare Tunnel and public hostnames verified; Ubuntu connector disabled
 - [x] **Google OIDC foundation** — Google authorization-code + PKCE, account linking, HttpOnly sessions, migration 012, and production credentials deployed; redirect and status smoke-tested
 
