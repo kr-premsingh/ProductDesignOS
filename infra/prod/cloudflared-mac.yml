@@ -1,0 +1,25 @@
+tunnel: productdesignos2
+credentials-file: /etc/cloudflared/credentials.json
+
+ingress:
+  - hostname: productdesignos.com
+    service: https://caddy:443
+    originRequest:
+      originServerName: productdesignos.com
+      noTLSVerify: true
+  - hostname: www.productdesignos.com
+    service: https://caddy:443
+    originRequest:
+      originServerName: productdesignos.com
+      noTLSVerify: true
+  - hostname: dooniq.com
+    service: https://caddy:443
+    originRequest:
+      originServerName: productdesignos.com
+      noTLSVerify: true
+  - hostname: www.dooniq.com
+    service: https://caddy:443
+    originRequest:
+      originServerName: productdesignos.com
+      noTLSVerify: true
+  - service: http_status:404
