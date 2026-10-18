@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { Compass, LogOut, User, ShoppingBag, House, Upload, WandSparkles } from "lucide-react";
+import { BadgeCheck, Compass, LogOut, User, ShoppingBag, House, Upload, WandSparkles } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import AuthModal from "@/components/auth-modal";
 import { Logomark } from "@/components/logo";
@@ -82,7 +82,10 @@ function SiteNavInner() {
               <>
                 <NotificationBell />
                 <Link href={`/profile/${user.username}`} className="hidden shrink-0 items-center gap-2 rounded-full border border-black/[0.1] bg-white px-3 py-2 text-sm text-[#1d1d1f] shadow-sm transition hover:border-cyan hover:text-cyan md:flex">
-                  <User size={16} />
+                  <span className="relative grid h-6 w-6 shrink-0 place-items-center rounded-full bg-black/[0.05]">
+                    {user.avatar_url ? <img src={user.avatar_url} alt="" className="h-full w-full rounded-full object-cover" /> : <User size={14} />}
+                    {user.verified ? <BadgeCheck size={12} className="absolute -bottom-1 -right-1 rounded-full bg-white text-cyan" aria-label="Verified account" /> : null}
+                  </span>
                   <span>Profile</span>
                 </Link>
                 <button onClick={() => logout()} className="hidden rounded-full px-3 py-2 text-sm text-black/60 hover:bg-black/[0.05] md:block">Sign out</button>
@@ -96,7 +99,10 @@ function SiteNavInner() {
                     aria-expanded={mobileAccountOpen}
                     className="grid h-10 w-10 place-items-center rounded-full border border-black/[0.1] bg-white text-[#1d1d1f] shadow-sm transition hover:border-cyan"
                   >
-                    <User size={18} />
+                    <span className="relative grid h-7 w-7 place-items-center rounded-full bg-black/[0.05]">
+                      {user.avatar_url ? <img src={user.avatar_url} alt="" className="h-full w-full rounded-full object-cover" /> : <User size={17} />}
+                      {user.verified ? <BadgeCheck size={12} className="absolute -bottom-1 -right-1 rounded-full bg-white text-cyan" aria-label="Verified account" /> : null}
+                    </span>
                   </button>
                   {mobileAccountOpen ? (
                     <div className="absolute right-0 top-[calc(100%+0.6rem)] z-50 w-44 overflow-hidden rounded-2xl border border-black/[0.08] bg-white p-1.5 shadow-[0_18px_50px_rgba(0,0,0,0.18)]">
@@ -105,7 +111,11 @@ function SiteNavInner() {
                         onClick={() => setMobileAccountOpen(false)}
                         className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold text-[#1d1d1f] transition hover:bg-black/[0.05]"
                       >
-                        <User size={15} /> Profile
+                        <span className="relative grid h-5 w-5 shrink-0 place-items-center rounded-full bg-black/[0.05]">
+                          {user.avatar_url ? <img src={user.avatar_url} alt="" className="h-full w-full rounded-full object-cover" /> : <User size={13} />}
+                          {user.verified ? <BadgeCheck size={10} className="absolute -bottom-1 -right-1 rounded-full bg-white text-cyan" aria-label="Verified account" /> : null}
+                        </span>
+                        Profile
                       </Link>
                       <button
                         onClick={() => { setMobileAccountOpen(false); logout(); }}

@@ -55,6 +55,9 @@ pub struct PublicUser {
     pub id: String,
     pub username: String,
     pub email: String,
+    pub display_name: Option<String>,
+    pub avatar_url: Option<String>,
+    pub verified: bool,
     pub roles: Vec<String>,
 }
 

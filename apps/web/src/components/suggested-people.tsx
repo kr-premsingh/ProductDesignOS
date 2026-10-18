@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { UserPlus, Users } from "lucide-react";
+import { BadgeCheck, UserPlus, Users } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 
 type SuggestedPerson = {
@@ -10,6 +10,7 @@ type SuggestedPerson = {
   username: string;
   display_name?: string;
   avatar_url?: string;
+  verified?: boolean;
   bio?: string;
   follower_count: number;
   design_count: number;
@@ -94,9 +95,12 @@ export function SuggestedPeople({ title = "Creators to follow" }: { title?: stri
                 {person.avatar_url ? <img src={person.avatar_url} alt="" className="h-full w-full object-cover" /> : person.username.slice(0, 1).toUpperCase()}
               </Link>
               <div className="min-w-0 flex-1">
-                <Link href={`/profile/${encodeURIComponent(person.username)}`} className="block truncate text-sm font-bold text-[#1d1d1f] hover:underline">
-                  {person.display_name || person.username}
-                </Link>
+                <div className="flex min-w-0 items-center gap-1">
+                  <Link href={`/profile/${encodeURIComponent(person.username)}`} className="min-w-0 truncate text-sm font-bold text-[#1d1d1f] hover:underline">
+                    {person.display_name || person.username}
+                  </Link>
+                  {person.verified ? <BadgeCheck size={13} className="shrink-0 text-cyan" aria-label="Verified account" /> : null}
+                </div>
                 <p className="truncate text-xs text-black/45">@{person.username} · {person.design_count} designs</p>
               </div>
               <button

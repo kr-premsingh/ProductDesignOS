@@ -17,6 +17,16 @@ function Assert-True($condition, $message) {
   if (-not $condition) { throw $message }
 }
 
+Assert-True ($auth.user.verified -eq $false -and $null -eq $auth.user.avatar_url) "New password account verification or avatar defaults are incorrect"
+
+$avatarUrl = "https://example.test/$run.png"
+$followerAvatarUrl = "https://example.test/$followerName.png"
+Invoke-RestMethod -Method Patch -Uri "$base/profiles/me" -ContentType "application/json" -Headers $headers -Body (@{ avatar_url = $avatarUrl } | ConvertTo-Json) | Out-Null
+Invoke-RestMethod -Method Patch -Uri "$base/profiles/me" -ContentType "application/json" -Headers $followerHeaders -Body (@{ avatar_url = $followerAvatarUrl } | ConvertTo-Json) | Out-Null
+
+$meWithAvatar = Invoke-RestMethod -Uri "$base/auth/me" -Headers $headers
+Assert-True ($meWithAvatar.avatar_url -eq $avatarUrl -and $meWithAvatar.verified -eq $false) "Authenticated user response omitted avatar or verification state"
+
 $design = Invoke-RestMethod -Method Post -Uri "$base/designs" -ContentType "application/json" -Headers $headers -Body (@{ category_slug = "posters"; title = "Uploaded poster test"; prompt = "Local upload smoke test"; asset_url = $image; visibility = "public"; tags = @("test", "poster") } | ConvertTo-Json)
 Write-Output "created: id=$($design.id) owner=$($design.owner_id) visibility=$($design.visibility)"
 Assert-True ($design.visibility -eq "public" -and $design.owner_id -eq $auth.user.id) "Uploaded design ownership or visibility is incorrect"
@@ -27,10 +37,13 @@ Assert-True ([bool]$visible) "Public feed did not contain the uploaded design"
 
 $profile = Invoke-RestMethod "$base/profiles/$username"
 Assert-True ([bool]($profile.designs | Where-Object { $_.id -eq $design.id })) "Owner profile did not contain the uploaded design"
+Assert-True ($profile.profile.avatar_url -eq $avatarUrl -and $profile.profile.verified -eq $false) "Public profile omitted avatar or verification state"
 
 $otherDesign = Invoke-RestMethod -Method Post -Uri "$base/designs" -ContentType "application/json" -Headers $otherHeaders -Body (@{ category_slug = "posters"; title = "Other public design"; asset_url = $image; visibility = "public" } | ConvertTo-Json)
 $suggestions = Invoke-RestMethod -Uri "$base/users/recommended" -Headers $followerHeaders
-Assert-True ([bool]($suggestions | Where-Object { $_.id -eq $auth.user.id })) "Recommendations did not include a real creator"
+$suggestedArtist = $suggestions | Where-Object { $_.id -eq $auth.user.id }
+Assert-True ([bool]$suggestedArtist) "Recommendations did not include a real creator"
+Assert-True ($suggestedArtist.avatar_url -eq $avatarUrl -and $suggestedArtist.verified -eq $false) "Recommendation omitted avatar or verification state"
 
 $follow = Invoke-RestMethod -Method Post -Uri "$base/users/$username/follow" -Headers $followerHeaders
 Assert-True $follow.active "Follow action did not activate"
@@ -58,8 +71,10 @@ Assert-True (-not $statusAfterUnfollow.active) "Follow status remained active af
 
 $artistNotifications = Invoke-RestMethod -Uri "$base/notifications" -Headers $headers
 Assert-True ($artistNotifications.unread_count -eq 1 -and $artistNotifications.notifications[0].kind -eq "new_follower") "New-follower notification was missing"
+Assert-True ($artistNotifications.notifications[0].actor_avatar_url -eq $followerAvatarUrl -and $artistNotifications.notifications[0].actor_verified -eq $false) "Notification actor omitted avatar or verification state"
 $followerNotifications = Invoke-RestMethod -Uri "$base/notifications" -Headers $followerHeaders
 Assert-True ($followerNotifications.unread_count -eq 1 -and $followerNotifications.notifications[0].kind -eq "new_design") "New-design notification was missing"
+Assert-True ($followerNotifications.notifications[0].actor_avatar_url -eq $avatarUrl -and $followerNotifications.notifications[0].actor_verified -eq $false) "Design notification actor omitted avatar or verification state"
 Invoke-RestMethod -Method Patch -Uri "$base/notifications/$($followerNotifications.notifications[0].id)/read" -Headers $followerHeaders | Out-Null
 $readNotifications = Invoke-RestMethod -Uri "$base/notifications" -Headers $followerHeaders
 Assert-True ($readNotifications.unread_count -eq 0) "Mark-read did not clear the unread count"

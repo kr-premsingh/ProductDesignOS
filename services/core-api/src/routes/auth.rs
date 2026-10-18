@@ -74,12 +74,6 @@ impl FromRequestParts<AppState> for CurrentUser {
             .get(axum::http::header::AUTHORIZATION)
             .and_then(|v| v.to_str().ok())
             .and_then(|value| value.strip_prefix("Bearer "));
-        if let Some(token) = bearer.filter(|token| *token != COOKIE_SESSION_MARKER) {
-            if let Ok(claims) = decode_claims(token, &state.jwt_secret) {
-                return Ok(CurrentUser { id: claims.sub, username: claims.username, roles: claims.roles });
-            }
-        }
-
         let cookie_token = parts
             .headers
             .get(header::COOKIE)
@@ -87,9 +81,19 @@ impl FromRequestParts<AppState> for CurrentUser {
             .and_then(|cookies| cookies.split(';').find_map(|cookie| {
                 let (name, value) = cookie.trim().split_once('=')?;
                 (name == "pdos_session").then_some(value)
-            }))
+            }));
+        let token = bearer
+            .filter(|token| *token != COOKIE_SESSION_MARKER)
+            .or(cookie_token)
             .ok_or(AppError::Unauthorized)?;
-        let claims = decode_claims(cookie_token, &state.jwt_secret)?;
+        let claims = decode_claims(token, &state.jwt_secret)?;
+        let user_exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE id = $1)")
+            .bind(&claims.sub)
+            .fetch_one(&state.pool)
+            .await?;
+        if !user_exists {
+            return Err(AppError::Unauthorized);
+        }
         Ok(CurrentUser { id: claims.sub, username: claims.username, roles: claims.roles })
     }
 }
@@ -184,7 +188,7 @@ pub async fn signup(
     .await?;
 
     let token = issue_token(&state.jwt_secret, &id, &payload.username, &roles)?;
-    let user = PublicUser { id, username: payload.username, email: payload.email, roles };
+    let user = PublicUser { id, username: payload.username, email: payload.email, display_name: None, avatar_url: None, verified: false, roles };
     let mut response = if headers.get("x-pdos-session").and_then(|value| value.to_str().ok()) == Some("cookie") {
         Json(serde_json::json!({ "user": user })).into_response()
     } else {
@@ -200,21 +204,21 @@ pub async fn login(
     headers: axum::http::HeaderMap,
     Json(payload): Json<LoginPayload>,
 ) -> Result<Response, AppError> {
-    let row = sqlx::query_as::<_, (String, String, String, Option<String>)>(
-        "SELECT id, username, email, password_hash FROM users WHERE username = $1",
+    let row = sqlx::query_as::<_, (String, String, String, Option<String>, Option<String>, Option<String>, bool)>(
+        "SELECT id, username, email, password_hash, display_name, avatar_url, COALESCE(verified, FALSE) FROM users WHERE username = $1",
     )
     .bind(&payload.username)
     .fetch_optional(&state.pool)
     .await?
     .ok_or(AppError::Unauthorized)?;
 
-    let (id, username, email, password_hash) = row;
+    let (id, username, email, password_hash, display_name, avatar_url, verified) = row;
     let password_hash = password_hash.ok_or(AppError::Unauthorized)?;
     verify_password(&payload.password, &password_hash)?;
 
     let roles = fetch_roles(&state.pool, &id).await?;
     let token = issue_token(&state.jwt_secret, &id, &username, &roles)?;
-    let user = PublicUser { id, username, email, roles };
+    let user = PublicUser { id, username, email, display_name, avatar_url, verified, roles };
     let mut response = if headers.get("x-pdos-session").and_then(|value| value.to_str().ok()) == Some("cookie") {
         Json(serde_json::json!({ "user": user })).into_response()
     } else {
@@ -229,29 +233,29 @@ pub async fn me(
     State(state): State<AppState>,
     current_user: CurrentUser,
 ) -> Result<Json<PublicUser>, AppError> {
-    let row = sqlx::query_as::<_, (String, String, String)>(
-        "SELECT id, username, email FROM users WHERE id = $1",
+    let row = sqlx::query_as::<_, (String, String, String, Option<String>, Option<String>, bool)>(
+        "SELECT id, username, email, display_name, avatar_url, COALESCE(verified, FALSE) FROM users WHERE id = $1",
     )
     .bind(&current_user.id)
     .fetch_optional(&state.pool)
     .await?
     .ok_or(AppError::Unauthorized)?;
-    Ok(Json(PublicUser { id: row.0, username: row.1, email: row.2, roles: current_user.roles }))
+    Ok(Json(PublicUser { id: row.0, username: row.1, email: row.2, display_name: row.3, avatar_url: row.4, verified: row.5, roles: current_user.roles }))
 }
 
 pub async fn migrate_session(
     State(state): State<AppState>,
     current_user: CurrentUser,
 ) -> Result<Response, AppError> {
-    let row = sqlx::query_as::<_, (String, String, String)>(
-        "SELECT id, username, email FROM users WHERE id = $1",
+    let row = sqlx::query_as::<_, (String, String, String, Option<String>, Option<String>, bool)>(
+        "SELECT id, username, email, display_name, avatar_url, COALESCE(verified, FALSE) FROM users WHERE id = $1",
     )
     .bind(&current_user.id)
     .fetch_optional(&state.pool)
     .await?
     .ok_or(AppError::Unauthorized)?;
     let token = issue_token(&state.jwt_secret, &row.0, &row.1, &current_user.roles)?;
-    let mut response = Json(PublicUser { id: row.0, username: row.1, email: row.2, roles: current_user.roles }).into_response();
+    let mut response = Json(PublicUser { id: row.0, username: row.1, email: row.2, display_name: row.3, avatar_url: row.4, verified: row.5, roles: current_user.roles }).into_response();
     set_session_cookie(&mut response, &token)?;
     Ok(response)
 }

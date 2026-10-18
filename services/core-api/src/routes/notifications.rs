@@ -12,6 +12,7 @@ pub struct NotificationItem {
     pub actor_username: String,
     pub actor_display_name: Option<String>,
     pub actor_avatar_url: Option<String>,
+    pub actor_verified: bool,
     pub target_id: String,
     pub created_at: DateTime<Utc>,
     pub read_at: Option<DateTime<Utc>>,
@@ -41,7 +42,8 @@ pub async fn list_notifications(
 
     let notifications = sqlx::query_as::<_, NotificationItem>(
         "SELECT n.id, n.kind, actor.username AS actor_username, actor.display_name AS actor_display_name,
-                actor.avatar_url AS actor_avatar_url, n.target_id, n.created_at, n.read_at
+            actor.avatar_url AS actor_avatar_url, COALESCE(actor.verified, FALSE) AS actor_verified,
+            n.target_id, n.created_at, n.read_at
          FROM notifications n
          JOIN users actor ON actor.id = n.actor_id
          WHERE n.recipient_id = $1

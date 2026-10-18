@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { Bell, CheckCheck, Sparkles, UserRoundPlus } from "lucide-react";
+import { BadgeCheck, Bell, CheckCheck, Sparkles, UserRoundPlus } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 
 type NotificationItem = {
@@ -10,6 +10,8 @@ type NotificationItem = {
   kind: "new_follower" | "new_design";
   actor_username: string;
   actor_display_name?: string;
+  actor_avatar_url?: string;
+  actor_verified?: boolean;
   target_id: string;
   created_at: string;
   read_at?: string | null;
@@ -119,12 +121,13 @@ export function NotificationBell() {
               const href = isFollow ? `/profile/${encodeURIComponent(notification.actor_username)}` : `/design/${encodeURIComponent(notification.target_id)}`;
               return (
                 <Link key={notification.id} href={href} onClick={() => void markRead(notification.id)} className={`flex items-start gap-3 border-b border-black/[0.05] px-4 py-3 transition hover:bg-[#f7f9fa] ${notification.read_at ? "" : "bg-[#f4fbfb]"}`}>
-                  <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${isFollow ? "bg-magenta/10 text-magenta" : "bg-cyan/20 text-[#14666b]"}`}>
-                    {isFollow ? <UserRoundPlus size={16} /> : <Sparkles size={16} />}
+                  <span className={`relative grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-full ${isFollow ? "bg-magenta/10 text-magenta" : "bg-cyan/20 text-[#14666b]"}`}>
+                    {notification.actor_avatar_url ? <img src={notification.actor_avatar_url} alt="" className="h-full w-full object-cover" /> : isFollow ? <UserRoundPlus size={16} /> : <Sparkles size={16} />}
+                    {notification.actor_verified ? <BadgeCheck size={13} className="absolute -bottom-0.5 -right-0.5 rounded-full bg-white text-cyan" aria-label="Verified account" /> : null}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm leading-5 text-[#1d1d1f]">
-                      <b>{notification.actor_display_name || `@${notification.actor_username}`}</b>{isFollow ? " followed you" : " published a new design"}
+                      <b>{notification.actor_display_name || `@${notification.actor_username}`}</b>{notification.actor_verified ? <BadgeCheck size={13} className="ml-1 inline text-cyan" aria-label="Verified account" /> : null}{isFollow ? " followed you" : " published a new design"}
                     </span>
                     <span className="mt-1 block text-[11px] text-black/40">{new Date(notification.created_at).toLocaleString()}</span>
                   </span>

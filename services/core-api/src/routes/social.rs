@@ -25,6 +25,7 @@ pub struct SuggestedUser {
     pub display_name: Option<String>,
     pub avatar_url: Option<String>,
     pub bio: Option<String>,
+    pub verified: bool,
     pub follower_count: i64,
     pub design_count: i64,
 }
@@ -41,7 +42,7 @@ pub async fn recommended_users(
 ) -> Result<Json<Vec<SuggestedUser>>, AppError> {
     let limit = query.limit.unwrap_or(6).clamp(1, 24);
     let users = sqlx::query_as::<_, SuggestedUser>(
-        "SELECT u.id, u.username, u.display_name, u.avatar_url, u.bio,
+        "SELECT u.id, u.username, u.display_name, u.avatar_url, u.bio, COALESCE(u.verified, FALSE) AS verified,
                 count(DISTINCT f.follower_id)::BIGINT AS follower_count,
                 count(DISTINCT d.id)::BIGINT AS design_count
          FROM users u

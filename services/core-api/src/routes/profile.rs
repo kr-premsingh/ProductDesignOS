@@ -30,6 +30,7 @@ pub struct PortfolioProfile {
     pub display_name: Option<String>,
     pub bio: Option<String>,
     pub avatar_url: Option<String>,
+    pub verified: bool,
     pub provider_status: Option<String>,
     pub provider_categories: Vec<String>,
     pub provider_capabilities: Vec<String>,
@@ -67,7 +68,7 @@ pub async fn get_profile(
     Path(username): Path<String>,
 ) -> Result<Json<ProfileResponse>, AppError> {
     let profile = sqlx::query_as::<_, PortfolioProfile>(
-        "SELECT id, username, display_name, bio, avatar_url, provider_status,
+        "SELECT id, username, display_name, bio, avatar_url, COALESCE(verified, FALSE) AS verified, provider_status,
                 provider_categories, provider_capabilities, provider_portfolio
          FROM users WHERE username = $1",
     )
@@ -125,7 +126,7 @@ pub async fn update_my_profile(
     let profile_result = sqlx::query_as::<_, PortfolioProfile>(
         "UPDATE users SET username = COALESCE($2, username), display_name = COALESCE($3, display_name), bio = COALESCE($4, bio), avatar_url = COALESCE($5, avatar_url)
          WHERE id = $1
-         RETURNING id, username, display_name, bio, avatar_url, provider_status, provider_categories, provider_capabilities, provider_portfolio",
+         RETURNING id, username, display_name, bio, avatar_url, COALESCE(verified, FALSE) AS verified, provider_status, provider_categories, provider_capabilities, provider_portfolio",
     )
     .bind(&current_user.id)
     .bind(username)

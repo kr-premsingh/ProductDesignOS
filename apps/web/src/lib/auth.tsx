@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState } from 'react';
 
-type User = { id: string; username: string; email?: string; display_name?: string; roles?: string[] } | null;
+type User = { id: string; username: string; email?: string; display_name?: string; avatar_url?: string; verified?: boolean; roles?: string[] } | null;
 
 type AuthContextValue = {
   user: User;

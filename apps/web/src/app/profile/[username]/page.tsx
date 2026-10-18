@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   Bookmark,
+  BadgeCheck,
   Check,
   Grid2X2,
   Link as LinkIcon,
@@ -29,6 +30,7 @@ type ProfileData = {
     display_name?: string;
     bio?: string;
     avatar_url?: string;
+    verified: boolean;
     provider_status?: string;
     provider_categories: string[];
     provider_capabilities: string[];
@@ -42,7 +44,7 @@ type ProfileData = {
 
 type Tab = "work" | "saved" | "services";
 type ConnectionsView = "followers" | "following";
-type ConnectionProfile = { id: string; username: string; display_name?: string; avatar_url?: string; created_at: string };
+type ConnectionProfile = { id: string; username: string; display_name?: string; avatar_url?: string; verified: boolean; created_at: string };
 
 function demoProfile(username: string): ProfileData {
   return {
@@ -51,6 +53,7 @@ function demoProfile(username: string): ProfileData {
       display_name: "Dooniq Studio",
       bio: "The official Dooniq showcase — remixable directions across posters, merch, socials, and interiors.",
       avatar_url: "",
+      verified: false,
       provider_status: "approved",
       provider_categories: ["Posters", "Merch", "Social"],
       provider_capabilities: ["AI remixes", "Print-ready exports", "Brand systems"],
@@ -211,6 +214,7 @@ export default function ProfilePage({ params }: { params: { username: string } }
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-3">
                 <h1 className="text-2xl font-black tracking-tight sm:text-3xl">{profile.display_name || `@${profile.username}`}</h1>
+                {profile.verified ? <BadgeCheck size={18} className="text-cyan" aria-label="Verified account" /> : null}
                 {isProvider ? (
                   <span className="rounded-full bg-cyan px-3 py-1 text-[11px] font-black uppercase tracking-wider text-charcoal">Provider</span>
                 ) : null}
@@ -626,9 +630,12 @@ function ConnectionsDialog({
                 {person.avatar_url ? <img src={person.avatar_url} alt="" className="h-full w-full object-cover" /> : person.username.slice(0, 1).toUpperCase()}
               </Link>
               <div className="min-w-0 flex-1">
-                <Link href={`/profile/${encodeURIComponent(person.username)}`} onClick={onClose} className="block truncate text-sm font-bold text-[#1d1d1f] hover:underline">
-                  {person.display_name || person.username}
-                </Link>
+                <div className="flex min-w-0 items-center gap-1">
+                  <Link href={`/profile/${encodeURIComponent(person.username)}`} onClick={onClose} className="min-w-0 truncate text-sm font-bold text-[#1d1d1f] hover:underline">
+                    {person.display_name || person.username}
+                  </Link>
+                  {person.verified ? <BadgeCheck size={13} className="shrink-0 text-cyan" aria-label="Verified account" /> : null}
+                </div>
                 <p className="truncate text-xs text-black/45">@{person.username}</p>
               </div>
               {view === "following" ? (
