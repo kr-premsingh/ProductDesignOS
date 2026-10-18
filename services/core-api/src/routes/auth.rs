@@ -1,8 +1,9 @@
 use axum::{
     async_trait,
     extract::{FromRequestParts, State},
-    http::request::Parts,
+    http::{header, request::Parts, HeaderValue},
     Json,
+    response::{IntoResponse, Response},
 };
 use argon2::{
     password_hash::{rand_core::OsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString},
@@ -21,6 +22,7 @@ use crate::{
 
 const ALLOWED_ROLES: [&str; 3] = ["user", "creator", "provider"];
 const SIGNUP_BONUS_CREDITS: i32 = 50;
+pub const COOKIE_SESSION_MARKER: &str = "cookie-session";
 
 #[derive(Serialize, Deserialize)]
 struct Claims {
@@ -67,13 +69,27 @@ impl FromRequestParts<AppState> for CurrentUser {
     type Rejection = AppError;
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
-        let header = parts
+        let bearer = parts
             .headers
             .get(axum::http::header::AUTHORIZATION)
             .and_then(|v| v.to_str().ok())
+            .and_then(|value| value.strip_prefix("Bearer "));
+        if let Some(token) = bearer.filter(|token| *token != COOKIE_SESSION_MARKER) {
+            if let Ok(claims) = decode_claims(token, &state.jwt_secret) {
+                return Ok(CurrentUser { id: claims.sub, username: claims.username, roles: claims.roles });
+            }
+        }
+
+        let cookie_token = parts
+            .headers
+            .get(header::COOKIE)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|cookies| cookies.split(';').find_map(|cookie| {
+                let (name, value) = cookie.trim().split_once('=')?;
+                (name == "pdos_session").then_some(value)
+            }))
             .ok_or(AppError::Unauthorized)?;
-        let token = header.strip_prefix("Bearer ").ok_or(AppError::Unauthorized)?;
-        let claims = decode_claims(token, &state.jwt_secret)?;
+        let claims = decode_claims(cookie_token, &state.jwt_secret)?;
         Ok(CurrentUser { id: claims.sub, username: claims.username, roles: claims.roles })
     }
 }
@@ -97,13 +113,13 @@ fn verify_password(password: &str, hash: &str) -> Result<(), AppError> {
         .map_err(|_| AppError::Unauthorized)
 }
 
-fn issue_token(jwt_secret: &str, id: &str, username: &str, roles: &[String]) -> Result<String, AppError> {
+pub(crate) fn issue_token(jwt_secret: &str, id: &str, username: &str, roles: &[String]) -> Result<String, AppError> {
     let exp = (chrono::Utc::now() + chrono::Duration::days(7)).timestamp() as usize;
     let claims = Claims { sub: id.to_string(), username: username.to_string(), roles: roles.to_vec(), exp };
     Ok(encode(&Header::default(), &claims, &EncodingKey::from_secret(jwt_secret.as_bytes()))?)
 }
 
-async fn fetch_roles(pool: &PgPool, user_id: &str) -> Result<Vec<String>, AppError> {
+pub(crate) async fn fetch_roles(pool: &PgPool, user_id: &str) -> Result<Vec<String>, AppError> {
     let roles = sqlx::query_scalar::<_, String>("SELECT role FROM user_roles WHERE user_id = $1")
         .bind(user_id)
         .fetch_all(pool)
@@ -113,8 +129,9 @@ async fn fetch_roles(pool: &PgPool, user_id: &str) -> Result<Vec<String>, AppErr
 
 pub async fn signup(
     State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
     Json(payload): Json<SignupPayload>,
-) -> Result<Json<AuthResponse>, AppError> {
+) -> Result<Response, AppError> {
     let selected_role = payload.role.as_deref().unwrap_or("user");
     if !ALLOWED_ROLES.contains(&selected_role) {
         return Err(AppError::BadRequest(format!("unsupported role: {selected_role}")));
@@ -167,16 +184,22 @@ pub async fn signup(
     .await?;
 
     let token = issue_token(&state.jwt_secret, &id, &payload.username, &roles)?;
-    Ok(Json(AuthResponse {
-        token,
-        user: PublicUser { id, username: payload.username, email: payload.email, roles },
-    }))
+    let user = PublicUser { id, username: payload.username, email: payload.email, roles };
+    let mut response = if headers.get("x-pdos-session").and_then(|value| value.to_str().ok()) == Some("cookie") {
+        Json(serde_json::json!({ "user": user })).into_response()
+    } else {
+        Json(AuthResponse { token: token.clone(), user }).into_response()
+    };
+    set_session_cookie(&mut response, &token)?;
+    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok(response)
 }
 
 pub async fn login(
     State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
     Json(payload): Json<LoginPayload>,
-) -> Result<Json<AuthResponse>, AppError> {
+) -> Result<Response, AppError> {
     let row = sqlx::query_as::<_, (String, String, String, Option<String>)>(
         "SELECT id, username, email, password_hash FROM users WHERE username = $1",
     )
@@ -191,14 +214,69 @@ pub async fn login(
 
     let roles = fetch_roles(&state.pool, &id).await?;
     let token = issue_token(&state.jwt_secret, &id, &username, &roles)?;
-    Ok(Json(AuthResponse { token, user: PublicUser { id, username, email, roles } }))
+    let user = PublicUser { id, username, email, roles };
+    let mut response = if headers.get("x-pdos-session").and_then(|value| value.to_str().ok()) == Some("cookie") {
+        Json(serde_json::json!({ "user": user })).into_response()
+    } else {
+        Json(AuthResponse { token: token.clone(), user }).into_response()
+    };
+    set_session_cookie(&mut response, &token)?;
+    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok(response)
 }
 
-pub async fn me(current_user: CurrentUser) -> Json<PublicUser> {
-    Json(PublicUser {
-        id: current_user.id,
-        username: current_user.username.clone(),
-        email: String::new(),
-        roles: current_user.roles,
-    })
+pub async fn me(
+    State(state): State<AppState>,
+    current_user: CurrentUser,
+) -> Result<Json<PublicUser>, AppError> {
+    let row = sqlx::query_as::<_, (String, String, String)>(
+        "SELECT id, username, email FROM users WHERE id = $1",
+    )
+    .bind(&current_user.id)
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or(AppError::Unauthorized)?;
+    Ok(Json(PublicUser { id: row.0, username: row.1, email: row.2, roles: current_user.roles }))
+}
+
+pub async fn migrate_session(
+    State(state): State<AppState>,
+    current_user: CurrentUser,
+) -> Result<Response, AppError> {
+    let token = issue_token(&state.jwt_secret, &current_user.id, &current_user.username, &current_user.roles)?;
+    let row = sqlx::query_as::<_, (String, String, String)>(
+        "SELECT id, username, email FROM users WHERE id = $1",
+    )
+    .bind(&current_user.id)
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or(AppError::Unauthorized)?;
+    let mut response = Json(PublicUser { id: row.0, username: row.1, email: row.2, roles: current_user.roles }).into_response();
+    set_session_cookie(&mut response, &token)?;
+    Ok(response)
+}
+
+pub async fn logout() -> Response {
+    let mut response = Json(serde_json::json!({ "ok": true })).into_response();
+    let secure = if public_base_url().starts_with("https://") { "; Secure" } else { "" };
+    let cookie = format!("pdos_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0{secure}");
+    let flow_cookie = format!("pdos_google_flow=; Path=/core-api/auth/google; HttpOnly; SameSite=Lax; Max-Age=0{secure}");
+    if let Ok(value) = HeaderValue::from_str(&cookie) { response.headers_mut().append(header::SET_COOKIE, value); }
+    if let Ok(value) = HeaderValue::from_str(&flow_cookie) { response.headers_mut().append(header::SET_COOKIE, value); }
+    response
+}
+
+pub(crate) fn public_base_url() -> String {
+    std::env::var("APP_PUBLIC_URL")
+        .unwrap_or_else(|_| "http://localhost:3000".to_string())
+        .trim_end_matches('/')
+        .to_string()
+}
+
+pub(crate) fn set_session_cookie(response: &mut Response, token: &str) -> Result<(), AppError> {
+    let secure = if public_base_url().starts_with("https://") { "; Secure" } else { "" };
+    let cookie = format!("pdos_session={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800{secure}");
+    let value = HeaderValue::from_str(&cookie).map_err(|_| AppError::Internal("could not set session cookie".to_string()))?;
+    response.headers_mut().append(header::SET_COOKIE, value);
+    Ok(())
 }

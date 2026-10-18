@@ -5,6 +5,7 @@ pub mod catalog;
 pub mod commerce;
 pub mod credits;
 pub mod health;
+pub mod google_auth;
 pub mod notifications;
 pub mod profile;
 pub mod public;

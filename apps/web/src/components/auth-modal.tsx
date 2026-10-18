@@ -1,13 +1,22 @@
 "use client";
 
-import { useState } from 'react';
-import { X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Chrome, X } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 
 export function AuthModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { login, signup } = useAuth();
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [error, setError] = useState<string | null>(null);
+  const [googleEnabled, setGoogleEnabled] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    fetch('/core-api/auth/google/status', { cache: 'no-store' })
+      .then((response) => response.ok ? response.json() : { enabled: false })
+      .then((status) => setGoogleEnabled(Boolean(status.enabled)))
+      .catch(() => setGoogleEnabled(false));
+  }, [open]);
 
   async function handleSubmit(e: any) {
     e.preventDefault();
@@ -38,6 +47,20 @@ export function AuthModal({ open, onClose }: { open: boolean; onClose: () => voi
           <button onClick={() => setMode('login')} className={`rounded-full px-3 py-1 ${mode === 'login' ? 'bg-cyan text-charcoal' : 'bg-white/6'}`}>Login</button>
           <button onClick={() => setMode('signup')} className={`rounded-full px-3 py-1 ${mode === 'signup' ? 'bg-cyan text-charcoal' : 'bg-white/6'}`}>Sign up</button>
         </div>
+        {googleEnabled ? (
+          <div className="mb-4">
+            <button
+              type="button"
+              onClick={() => window.location.assign('/core-api/auth/google/start')}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-white/15 bg-white px-4 py-3 text-sm font-semibold text-charcoal transition hover:border-cyan"
+            >
+              <Chrome size={17} /> Continue with Google
+            </button>
+            <div className="my-4 flex items-center gap-3 text-[10px] font-semibold uppercase tracking-wider text-white/35">
+              <span className="h-px flex-1 bg-white/10" /> or use email <span className="h-px flex-1 bg-white/10" />
+            </div>
+          </div>
+        ) : null}
         <form className="grid gap-3" onSubmit={handleSubmit}>
           {mode === 'signup' && <input name="email" type="email" placeholder="Email" className="rounded-card border border-white/10 bg-white/8 px-3 py-3" required />}
           <input name="username" placeholder="Username" className="rounded-card border border-white/10 bg-white/8 px-3 py-3" required />

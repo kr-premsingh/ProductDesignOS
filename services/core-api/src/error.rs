@@ -8,6 +8,9 @@ pub enum AppError {
     BadRequest(String),
     Conflict(String),
     NotFound,
+    Internal(String),
+    Unavailable(String),
+    BadGateway(String),
 }
 
 impl IntoResponse for AppError {
@@ -21,6 +24,9 @@ impl IntoResponse for AppError {
             AppError::BadRequest(msg) => (StatusCode::BAD_REQUEST, msg),
             AppError::Conflict(msg) => (StatusCode::CONFLICT, msg),
             AppError::NotFound => (StatusCode::NOT_FOUND, "not_found".to_string()),
+            AppError::Internal(message) => (StatusCode::INTERNAL_SERVER_ERROR, message),
+            AppError::Unavailable(message) => (StatusCode::SERVICE_UNAVAILABLE, message),
+            AppError::BadGateway(message) => (StatusCode::BAD_GATEWAY, message),
         };
         (status, Json(json!({ "error": message }))).into_response()
     }

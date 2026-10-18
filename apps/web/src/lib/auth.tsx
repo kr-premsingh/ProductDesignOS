@@ -19,35 +19,69 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
 
   useEffect(() => {
-    const raw = localStorage.getItem('pdos_auth');
-    if (raw) {
+    const controller = new AbortController();
+    async function restoreSession() {
+      let legacyToken: string | null = null;
       try {
-        const parsed = JSON.parse(raw);
-        setToken(parsed.token || null);
-        setUser(parsed.user || null);
-      } catch (err) {}
+        const raw = localStorage.getItem('pdos_auth');
+        if (raw) legacyToken = JSON.parse(raw)?.token || null;
+        localStorage.removeItem('pdos_auth');
+      } catch {
+        localStorage.removeItem('pdos_auth');
+      }
+
+      if (legacyToken) {
+        await fetch('/core-api/auth/session', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { Authorization: `Bearer ${legacyToken}` },
+          signal: controller.signal
+        }).catch(() => undefined);
+      }
+
+      try {
+        const response = await fetch('/core-api/auth/me', {
+          credentials: 'same-origin',
+          cache: 'no-store',
+          signal: controller.signal
+        });
+        if (!response.ok) return;
+        setUser(await response.json());
+        setToken('cookie-session');
+      } catch {}
     }
+    void restoreSession();
+    return () => controller.abort();
   }, []);
 
   async function login(username: string, password: string) {
-    const res = await fetch('/core-api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }) });
+    const res = await fetch('/core-api/auth/login', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-PDOS-Session': 'cookie' },
+      body: JSON.stringify({ username, password })
+    });
     if (!res.ok) throw new Error('Invalid credentials');
     const data = await res.json();
-    setToken(data.token);
     setUser(data.user);
-    localStorage.setItem('pdos_auth', JSON.stringify({ token: data.token, user: data.user }));
+    setToken('cookie-session');
   }
 
   async function signup(username: string, email: string, password: string, role: string) {
-    const res = await fetch('/core-api/auth/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, email, password, role }) });
+    const res = await fetch('/core-api/auth/signup', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-PDOS-Session': 'cookie' },
+      body: JSON.stringify({ username, email, password, role })
+    });
     if (!res.ok) throw new Error('Signup failed');
     const data = await res.json();
-    setToken(data.token);
     setUser(data.user);
-    localStorage.setItem('pdos_auth', JSON.stringify({ token: data.token, user: data.user }));
+    setToken('cookie-session');
   }
 
   function logout() {
+    void fetch('/core-api/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
     setToken(null);
     setUser(null);
     localStorage.removeItem('pdos_auth');

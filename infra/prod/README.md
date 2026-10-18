@@ -42,6 +42,16 @@ Edit `.env` with your real domain, email, and secrets, then run:
 docker compose --env-file .env up -d --build
 ```
 
+## Google sign-in
+
+Create an OAuth client in Google Cloud with application type **Web application**. Add this authorized redirect URI:
+
+```text
+https://dooniq.com/core-api/auth/google/callback
+```
+
+Set `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET` in `infra/prod/.env`, keep `APP_PUBLIC_URL=https://dooniq.com`, then rebuild `core-api` and `web`. The app uses the authorization-code flow with PKCE; Google credentials belong only in the server environment, never in the browser bundle or Git.
+
 ## Upgrading from the pre-core-api version
 
 Postgres init scripts only run on a **fresh** volume, so the newer migrations don't apply automatically on an existing server. Apply them once manually (with the stack running):
@@ -69,6 +79,8 @@ docker compose --env-file infra/prod/.env -f infra/prod/docker-compose.yml exec 
   psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" < services/core-api/migrations/010_user_state.sql
 docker compose --env-file infra/prod/.env -f infra/prod/docker-compose.yml exec -T postgres \
   psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" < services/core-api/migrations/011_notifications.sql
+docker compose --env-file infra/prod/.env -f infra/prod/docker-compose.yml exec -T postgres \
+  psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" < services/core-api/migrations/012_oauth_accounts.sql
 docker compose --env-file infra/prod/.env -f infra/prod/docker-compose.yml up -d --build
 ```
 

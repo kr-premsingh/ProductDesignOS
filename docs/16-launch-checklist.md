@@ -1,6 +1,6 @@
 # Launch Checklist — Making Dooniq Real & Usable
 
-Status as of 2026-10-18. Deployed baseline is `7e38e24`; the additional MVP, publishing, and social changes below are local and need a commit + deploy.
+Status as of 2026-10-18. Production runs on the Mac mini behind Cloudflare Tunnel; Ubuntu is retained for rollback. Google OIDC changes are implemented locally but not deployed.
 
 ## ✅ Done today
 
@@ -18,15 +18,16 @@ Status as of 2026-10-18. Deployed baseline is `7e38e24`; the additional MVP, pub
 - [x] **Publish existing designs** — authenticated image upload creates an owned public design visible in Explore and the owner portfolio; API smoke-tested
 - [x] **Creator discovery and following feed** — real account recommendations; Explore has public and followed-creator feeds, including follower-visible designs
 - [x] **Social notifications** — unread header count and inbox for new followers and followed-creator posts; migration 011 applied locally and read-state tested
+- [x] **Mac mini migration** — production data restored, ARM64 images built, Cloudflare Tunnel and public hostnames verified; Ubuntu connector disabled
 
 ## 🔲 Remaining (need decisions/secrets)
 
 - [ ] **Real OpenAI key** — set `OPENAI_API_KEY` in infra/docker-compose.yml env to flip Studio from stub to real images
 - [ ] **Durable design image storage** — uploads are currently stored as data URIs in Postgres and OpenAI URLs expire (~1hr); move both to object storage before production
 - [ ] **Real credit purchases** — wire Stripe checkout + verified webhook before enabling `POST /credits/topup`
-- [ ] **Deploy** — render.yaml/docker-compose ready; pick target + secrets, deploy web+core-api+DB
 - [ ] **Image hosting** — move off Unsplash hotlinks to own CDN for licensing/reliability
-- [ ] **Auth hardening** — localStorage tokens → httpOnly cookies before real users
+- [ ] **Enable Google OIDC in production** — flow and HttpOnly session cookies are implemented; configure Google credentials, apply migration 012, deploy, and verify callback/account linking
+- [ ] **Auth hardening before broader launch** — add CSRF and session-revocation coverage, rate limits, and review cookie/session behavior before real users
 - [ ] **Fix npm workspace noise** — ENOWORKSPACES/lockfile patch failures each build
 - [ ] **Error/offline states** — pages silently mock-fallback; add visible retry states
 - [ ] **Automated tests** — purchase/order/publish/social flows have manual integration scripts; add CI coverage for them and for swipe deck/PDP/quote UI
