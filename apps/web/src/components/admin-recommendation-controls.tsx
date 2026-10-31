@@ -90,10 +90,15 @@ export function AdminRecommendationControls({ profileId }: { profileId: string }
       </label>
       {error ? <p role="alert" className="mt-4 text-sm text-magenta">{error}</p> : null}
       {loading ? <p role="status" className="mt-4 text-sm text-black/50">Loading accounts...</p> : null}
+      <div aria-hidden="true" className="mt-5 hidden grid-cols-[minmax(0,1fr)_minmax(11rem,13rem)_6rem] gap-x-5 border-b border-black/[0.07] px-3 py-2 text-[11px] font-semibold text-black/45 sm:grid">
+        <span>Account</span>
+        <span>Exclusion reason</span>
+        <span>Exclude</span>
+      </div>
       <ul className="mt-4 divide-y divide-black/[0.07] border-y border-black/[0.07]">
         {data?.users.map((account) => (
-          <li key={account.id} className="flex flex-col gap-4 py-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex min-w-0 items-center gap-3">
+          <li key={account.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 py-3.5 sm:grid-cols-[minmax(0,1fr)_minmax(11rem,13rem)_6rem] sm:gap-x-5 sm:py-3">
+            <div className="col-span-2 flex min-w-0 items-center gap-3 sm:col-span-1">
               <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-full bg-[#eef7f7] text-[#14666b]">
                 {account.avatar_url ? <img src={account.avatar_url} alt="" className="h-full w-full object-cover" /> : <UserRound size={19} aria-hidden="true" />}
               </span>
@@ -105,15 +110,15 @@ export function AdminRecommendationControls({ profileId }: { profileId: string }
                 <p className="mt-0.5 truncate text-xs text-black/45">@{account.username}</p>
               </div>
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-3 pl-14 sm:justify-end sm:pl-0">
-              <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-2 text-sm font-medium text-[#1d1d1f] transition hover:bg-black/[0.03]">
-                <input type="checkbox" aria-label={`Exclude @${account.username}`} checked={account.excluded} disabled={loading || pending !== null} onChange={(event) => void update(account, event.target.checked, account.reason || "admin_decision")} className="h-4 w-4 accent-[#14666b]" />
-                Exclude
-              </label>
-              <select aria-label={`Exclusion reason for @${account.username}`} value={account.reason || "admin_decision"} disabled={!account.excluded || loading || pending !== null} onChange={(event) => void update(account, account.excluded, event.target.value)} className="h-11 w-full max-w-52 rounded-md border border-black/10 bg-white px-3 text-sm text-[#1d1d1f] disabled:bg-[#f5f5f7] disabled:text-black/40">
+            <div className="col-span-2 grid grid-cols-[minmax(0,1fr)_6rem] items-center gap-3 pl-14 sm:col-span-1 sm:contents">
+              <select aria-label={`Exclusion reason for @${account.username}`} value={account.reason || "admin_decision"} disabled={!account.excluded || loading || pending !== null} onChange={(event) => void update(account, account.excluded, event.target.value)} className="h-11 w-full min-w-0 rounded-md border border-black/10 bg-white px-3 text-sm text-[#1d1d1f] disabled:bg-[#f5f5f7] disabled:text-black/40 sm:col-start-2 sm:row-start-1">
                 <option value="admin_decision">Admin decision</option>
                 <option value="test_account">Test account</option>
               </select>
+              <label className="col-start-2 flex min-h-11 w-24 cursor-pointer items-center gap-2 text-sm font-medium text-[#1d1d1f] sm:col-start-3 sm:row-start-1">
+                <input type="checkbox" aria-label={`Exclude @${account.username}`} checked={account.excluded} disabled={loading || pending !== null} onChange={(event) => void update(account, event.target.checked, account.reason || "admin_decision")} className="h-4 w-4 accent-[#14666b]" />
+                Exclude
+              </label>
             </div>
           </li>
         ))}

@@ -439,8 +439,10 @@ export default function ProfilePage({ params }: { params: { username: string } }
           </div>
         ) : null}
       </section>
-      <AdminRecommendationControls profileId={profile.username === params.username ? profile.id : ""} />
-      <AdminImageReviews profileId={profile.username === params.username ? profile.id : ""} />
+      <div className="mx-auto max-w-6xl px-4 pb-10">
+        <AdminRecommendationControls profileId={profile.username === params.username ? profile.id : ""} />
+        <AdminImageReviews profileId={profile.username === params.username ? profile.id : ""} />
+      </div>
     </main>
   );
 }
