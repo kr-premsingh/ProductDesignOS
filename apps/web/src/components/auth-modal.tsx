@@ -20,17 +20,34 @@ export function AuthModal({ open, onClose }: { open: boolean; onClose: () => voi
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [error, setError] = useState<string | null>(null);
   const [googleEnabled, setGoogleEnabled] = useState(false);
+  const [passwordEnabled, setPasswordEnabled] = useState(false);
+  const [methodsLoaded, setMethodsLoaded] = useState(false);
 
   useEffect(() => {
     if (!open) return;
+    let active = true;
+    setGoogleEnabled(false);
+    setPasswordEnabled(false);
+    setMethodsLoaded(false);
+    setError(null);
     fetch('/core-api/auth/google/status', { cache: 'no-store' })
-      .then((response) => response.ok ? response.json() : { enabled: false })
-      .then((status) => setGoogleEnabled(Boolean(status.enabled)))
-      .catch(() => setGoogleEnabled(false));
+      .then((response) => {
+        if (!response.ok) throw new Error('Sign-in methods could not be loaded. Please try again.');
+        return response.json();
+      })
+      .then((status) => {
+        if (!active) return;
+        setGoogleEnabled(Boolean(status.enabled));
+        setPasswordEnabled(status.password_enabled === true);
+      })
+      .catch((error) => { if (active) setError(error.message || 'Sign-in is temporarily unavailable.'); })
+      .finally(() => { if (active) setMethodsLoaded(true); });
+    return () => { active = false; };
   }, [open]);
 
   async function handleSubmit(e: any) {
     e.preventDefault();
+    if (!passwordEnabled) return;
     setError(null);
     const form = e.target as HTMLFormElement;
     const fd = new FormData(form);
@@ -51,13 +68,16 @@ export function AuthModal({ open, onClose }: { open: boolean; onClose: () => voi
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/72 px-4">
       <div className="glass-panel w-full max-w-md rounded-panel p-5">
         <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-lg font-semibold">{mode === 'login' ? 'Sign in' : 'Create account'}</h3>
+          <h3 className="text-lg font-semibold">{passwordEnabled && mode === 'signup' ? 'Create account' : 'Sign in'}</h3>
           <button aria-label="Close" className="rounded-full p-2 hover:bg-white/10" onClick={onClose}><X size={16} /></button>
         </div>
-        <div className="mb-3 flex gap-2">
+        {passwordEnabled ? <div className="mb-3 flex gap-2">
           <button onClick={() => setMode('login')} className={`rounded-full px-3 py-1 ${mode === 'login' ? 'bg-cyan text-charcoal' : 'bg-white/6'}`}>Login</button>
           <button onClick={() => setMode('signup')} className={`rounded-full px-3 py-1 ${mode === 'signup' ? 'bg-cyan text-charcoal' : 'bg-white/6'}`}>Sign up</button>
-        </div>
+        </div> : null}
+        {!methodsLoaded ? <p role="status" className="mb-4 text-sm">Loading sign-in...</p> : null}
+        {error ? <p role="alert" className="mb-4 text-sm text-magenta">{error}</p> : null}
+        {methodsLoaded && !googleEnabled && !passwordEnabled && !error ? <p role="alert" className="mb-4 text-sm">Sign-in is temporarily unavailable.</p> : null}
         {googleEnabled ? (
           <div className="mb-4">
             <button
@@ -67,12 +87,12 @@ export function AuthModal({ open, onClose }: { open: boolean; onClose: () => voi
             >
               <GoogleMark /> Continue with Google
             </button>
-            <div className="my-4 flex items-center gap-3 text-[10px] font-semibold uppercase tracking-wider text-white/35">
+            {passwordEnabled ? <div className="my-4 flex items-center gap-3 text-[10px] font-semibold uppercase tracking-wider text-white/35">
               <span className="h-px flex-1 bg-white/10" /> or use email <span className="h-px flex-1 bg-white/10" />
-            </div>
+            </div> : null}
           </div>
         ) : null}
-        <form className="grid gap-3" onSubmit={handleSubmit}>
+        {passwordEnabled ? <form className="grid gap-3" onSubmit={handleSubmit}>
           {mode === 'signup' && <input name="email" type="email" placeholder="Email" className="rounded-card border border-white/10 bg-white/8 px-3 py-3" required />}
           <input name="username" placeholder="Username" className="rounded-card border border-white/10 bg-white/8 px-3 py-3" required />
           <input name="password" type="password" placeholder="Password" className="rounded-card border border-white/10 bg-white/8 px-3 py-3" required />
@@ -83,11 +103,10 @@ export function AuthModal({ open, onClose }: { open: boolean; onClose: () => voi
               <option value="provider">Provider</option>
             </select>
           )}
-          {error ? <div className="text-sm text-magenta">{error}</div> : null}
           <div className="mt-2 flex justify-end">
             <button type="submit" className="rounded-full bg-cyan px-4 py-2 font-semibold text-charcoal">{mode === 'login' ? 'Sign in' : 'Create'}</button>
           </div>
-        </form>
+        </form> : null}
       </div>
     </div>
   );

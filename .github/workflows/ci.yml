@@ -57,6 +57,13 @@ jobs:
           docker compose -p dooniq-launch-check -f infra/test-compose.yml up -d --wait --force-recreate core-api
           if ($LASTEXITCODE -ne 0) { throw 'Test stack update failed' }
           ./scripts/test-ai.ps1
+      - name: Production password auth stays disabled
+        shell: pwsh
+        run: |
+          $env:PDOS_TEST_PASSWORD_AUTH_ENABLED = 'false'
+          docker compose -p dooniq-launch-check -f infra/test-compose.yml up -d --wait --force-recreate core-api
+          if ($LASTEXITCODE -ne 0) { throw 'Test stack update failed' }
+          ./scripts/test-auth.ps1
       - name: Remove isolated test data
         if: always()
         run: docker compose -p dooniq-launch-check -f infra/test-compose.yml down -v --remove-orphans

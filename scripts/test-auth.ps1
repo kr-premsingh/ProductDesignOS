@@ -3,8 +3,6 @@ $base = if ($env:PDOS_CORE_API_URL) { $env:PDOS_CORE_API_URL } else { "http://lo
 $run = [guid]::NewGuid().ToString("N").Substring(0, 8)
 $username = "session$run"
 $body = @{ username = $username; email = "$username@test.dev"; password = "testpass123" } | ConvertTo-Json
-$auth = Invoke-RestMethod -Method Post "$base/auth/signup" -ContentType "application/json" -Body $body -SessionVariable browserSession
-$bearer = @{ Authorization = "Bearer $($auth.token)" }
 function Assert-True($condition, $message) { if (-not $condition) { throw $message } }
 function Assert-Unauthorized($action, $message) {
   $rejected = $false
@@ -14,6 +12,21 @@ function Assert-Unauthorized($action, $message) {
   }
   Assert-True $rejected $message
 }
+$methods = Invoke-RestMethod "$base/auth/google/status"
+if (-not $methods.password_enabled) {
+  foreach ($route in @('signup', 'login')) {
+    $rejected = $false
+    try { Invoke-RestMethod -Method Post "$base/auth/$route" -ContentType 'application/json' -Body $body | Out-Null } catch {
+      if ([int]$_.Exception.Response.StatusCode -ne 503) { throw }
+      $rejected = $true
+    }
+    Assert-True $rejected "Disabled password $route endpoint accepted a request"
+  }
+  Write-Output 'Password signup/login are disabled and do not create a session'
+  return
+}
+$auth = Invoke-RestMethod -Method Post "$base/auth/signup" -ContentType "application/json" -Body $body -SessionVariable browserSession
+$bearer = @{ Authorization = "Bearer $($auth.token)" }
 $me = Invoke-RestMethod "$base/auth/me" -WebSession $browserSession
 Assert-True ($me.id -eq $auth.user.id) "Cookie-backed session did not authenticate"
 Assert-Unauthorized {

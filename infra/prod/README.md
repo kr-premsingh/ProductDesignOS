@@ -25,6 +25,10 @@ curl --fail https://dooniq.com/core-api/ai/status
 
 The new `asset_data` volume stores uploaded/generated PNG/JPEG/WebP bytes. Do not use `down -v` in production. Existing inline images and remote URLs remain readable; the new store does not automatically rewrite the old catalog. Private file-backed images are authorized by the API, not exposed through a public static directory. Logout revokes all sessions for that account.
 
+### Google-only production authentication
+
+Keep `PASSWORD_AUTH_ENABLED=false` in the private production environment. The password signup/login endpoints reject requests before creating an account or session, and `/auth/google/status` advertises `password_enabled=false` so the UI displays only Google sign-in. Missing or failed method discovery never exposes password forms. Local development and the isolated CI stack explicitly enable password fixtures; never use that override in production.
+
 ### Local image generation
 
 GitHub Copilot Pro is a coding subscription, not the app's inference service. Ollama/text models alone do not provide image generation. The local adapter supports the OpenAI-compatible PNG API documented by [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp/tree/master/examples/server).

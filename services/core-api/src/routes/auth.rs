@@ -24,6 +24,10 @@ const ALLOWED_ROLES: [&str; 3] = ["user", "creator", "provider"];
 const SIGNUP_BONUS_CREDITS: i32 = 50;
 pub const COOKIE_SESSION_MARKER: &str = "cookie-session";
 
+pub(crate) fn password_auth_enabled() -> bool {
+    std::env::var("PASSWORD_AUTH_ENABLED").as_deref() == Ok("true")
+}
+
 #[derive(Serialize, Deserialize)]
 struct Claims {
     sub: String,
@@ -144,6 +148,9 @@ pub async fn signup(
     headers: axum::http::HeaderMap,
     Json(payload): Json<SignupPayload>,
 ) -> Result<Response, AppError> {
+    if !password_auth_enabled() {
+        return Err(AppError::Unavailable("Password signup is disabled. Continue with Google.".to_string()));
+    }
     validate_browser_origin(&headers)?;
     let selected_role = payload.role.as_deref().unwrap_or("user");
     if !ALLOWED_ROLES.contains(&selected_role) {
@@ -210,6 +217,9 @@ pub async fn login(
     headers: axum::http::HeaderMap,
     Json(payload): Json<LoginPayload>,
 ) -> Result<Response, AppError> {
+    if !password_auth_enabled() {
+        return Err(AppError::Unavailable("Password sign-in is disabled. Continue with Google.".to_string()));
+    }
     validate_browser_origin(&headers)?;
     let row = sqlx::query_as::<_, (String, String, String, Option<String>, Option<String>, Option<String>, bool, i32)>(
         "SELECT id, username, email, password_hash, display_name, avatar_url, COALESCE(verified, FALSE), session_version FROM users WHERE username = $1",

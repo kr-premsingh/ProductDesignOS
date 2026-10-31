@@ -46,7 +46,7 @@ impl GoogleConfig {
 }
 
 #[derive(Serialize)]
-pub struct GoogleStatus { pub enabled: bool }
+pub struct GoogleStatus { pub enabled: bool, pub password_enabled: bool }
 
 #[derive(Serialize, Deserialize)]
 struct GoogleFlowClaims {
@@ -80,7 +80,7 @@ struct GoogleIdClaims {
 struct LinkedUser { id: String, username: String, email: String, session_version: i32 }
 
 pub async fn status() -> Json<GoogleStatus> {
-    Json(GoogleStatus { enabled: GoogleConfig::from_env().is_some() })
+    Json(GoogleStatus { enabled: GoogleConfig::from_env().is_some(), password_enabled: auth::password_auth_enabled() })
 }
 
 pub async fn start(State(state): State<AppState>) -> Result<Response, AppError> {

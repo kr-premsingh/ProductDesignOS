@@ -12,6 +12,7 @@ Target: a public free beta with local image generation, Mac-backed Docker asset 
 
 - [x] Rejected AI requests and failed job inserts cannot commit a credit debit.
 - [x] Password signup cannot claim admin access with an unverified allowlisted email.
+- [x] Production password signup/login is disabled by default and guarded at the API; the modal exposes only Google unless password auth is explicitly enabled for local fixtures. UI and enabled/disabled API regressions are covered.
 - [x] Migration 013 adds session revocation; logout invalidates old cookie/bearer tokens, and authorization reads current roles/version atomically.
 - [x] Browser-origin checks protect cookie writes/login/signup/logout; production CORS and JWT-secret requirements are tightened.
 - [x] New uploads/generated images persist in a mounted asset volume; image-type signatures, size limits, private-image access, and API-container replacement are tested.

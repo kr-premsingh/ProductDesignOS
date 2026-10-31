@@ -27,6 +27,7 @@ services:
     environment:
       DATABASE_URL: postgres://pdos:launch-test-only@postgres:5432/dooniq_launch_test
       JWT_SECRET: isolated-launch-test-secret
+      PASSWORD_AUTH_ENABLED: ${PDOS_TEST_PASSWORD_AUTH_ENABLED:-true}
       APP_PUBLIC_URL: ${PDOS_TEST_APP_PUBLIC_URL:-http://localhost:14100}
       AI_PROVIDER: ${PDOS_TEST_AI_PROVIDER:-local}
       ALLOW_DEMO_AI: ${PDOS_TEST_ALLOW_DEMO_AI:-true}
