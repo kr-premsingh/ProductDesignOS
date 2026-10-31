@@ -7,8 +7,9 @@ import { ArrowRight, CheckCircle2, ImagePlus, Upload, X } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { fetchCategories, type ApiCategory } from "@/lib/catalog";
 import AuthModal from "@/components/auth-modal";
+import { showToast } from "@/lib/toast";
 
-const MAX_UPLOAD_BYTES = 1024 * 1024;
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 const inputClass = "w-full rounded-2xl border border-black/[0.12] bg-[#f5f5f7] px-4 py-3 text-sm outline-none transition placeholder:text-black/35 focus:border-cyan";
 
 function fileToDataUrl(file: File): Promise<string> {
@@ -32,6 +33,7 @@ export default function PublishDesignPage() {
   const [authOpen, setAuthOpen] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [publishedId, setPublishedId] = useState<string | null>(null);
+  const [pendingApproval, setPendingApproval] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -52,7 +54,7 @@ export default function PublishDesignPage() {
       return;
     }
     if (file.size > MAX_UPLOAD_BYTES) {
-      setError("This MVP supports image files up to 1 MB. Resize or compress the image and try again.");
+      setError("Images can be up to 5 MB. Resize or compress the image and try again.");
       return;
     }
     try {
@@ -100,6 +102,9 @@ export default function PublishDesignPage() {
       const data = await response.json();
       if (!response.ok) throw new Error(data?.error || "Could not publish this design.");
       setPublishedId(data.id);
+      setPendingApproval(data.publication_status === "pending");
+      showToast(data.publication_status==='pending'?'Submitted for admin approval. Your image stays private.':'Your design is now published.');
+      window.dispatchEvent(new Event('dooniq:notifications'));
       router.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not publish this design.");
@@ -113,9 +118,9 @@ export default function PublishDesignPage() {
       <main className="mx-auto grid min-h-[65vh] max-w-2xl place-items-center px-4 py-12 text-center text-[#1d1d1f]">
         <div>
           <span className="mx-auto grid h-16 w-16 place-items-center rounded-3xl bg-lime/20 text-charcoal"><CheckCircle2 size={30} /></span>
-          <p className="mt-5 text-[11px] font-bold uppercase tracking-[0.22em] text-black/40">Live on Dooniq</p>
-          <h1 className="mt-2 text-3xl font-black tracking-tight">Your design is published.</h1>
-          <p className="mt-2 text-sm text-black/55">It’s public in Explore and on your portfolio.</p>
+          <p className="mt-5 text-[11px] font-bold uppercase tracking-[0.22em] text-black/40">{pendingApproval ? "Pending approval" : "Live on Dooniq"}</p>
+          <h1 className="mt-2 text-3xl font-black tracking-tight">{pendingApproval ? "Your image is awaiting review." : "Your design is published."}</h1>
+          <p className="mt-2 text-sm text-black/55">{pendingApproval ? "It stays private until an admin approves publication." : "It’s public in Explore and on your portfolio."}</p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <Link href={`/design/${encodeURIComponent(publishedId)}`} className="inline-flex items-center gap-2 rounded-full bg-[#1d1d1f] px-5 py-3 text-sm font-bold text-white transition hover:bg-cyan hover:text-charcoal">
               View design <ArrowRight size={15} />
@@ -157,7 +162,7 @@ export default function PublishDesignPage() {
                 <span className="mt-5 text-lg font-black">Drop your design here</span>
                 <span className="mt-1 text-sm text-black/50">or browse files</span>
                 <span className="mt-4 inline-flex items-center gap-2 rounded-full border border-black/[0.12] bg-white px-4 py-2 text-xs font-bold text-black/65"><Upload size={13} /> Choose image</span>
-                <span className="mt-4 text-[11px] text-black/40">PNG, JPEG, or WebP · up to 1 MB</span>
+                <span className="mt-4 text-[11px] text-black/40">PNG, JPEG, or WebP · up to 5 MB</span>
               </button>
             )}
           </div>

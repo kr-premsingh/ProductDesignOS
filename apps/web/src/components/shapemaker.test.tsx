@@ -128,13 +128,12 @@ describe("Dooniq logo", () => {
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
   });
 
-  it("matches the announcement banner's charcoal in the header and footer lockups", () => {
+  it("keeps a smaller softer header lockup and the original footer charcoal", () => {
     render(<><SiteNav /><SiteFooter /></>);
     const homeLinks = screen.getAllByRole("link", { name: "Dooniq home" });
     expect(homeLinks).toHaveLength(2);
-    homeLinks.forEach((link) => {
-      expect(link.querySelector("svg")).toHaveClass("text-[#1d1d1f]");
-    });
+    expect(homeLinks[0].querySelector("svg")).toHaveClass("h-7", "w-[133px]", "text-[#343438]");
+    expect(homeLinks[1].querySelector("svg")).toHaveClass("text-[#1d1d1f]");
   });
 });
 

@@ -7,7 +7,7 @@ use base64::{engine::general_purpose::STANDARD, Engine};
 
 use crate::{error::AppError, routes::auth::CurrentUser, state::AppState};
 
-const MAX_UPLOAD_BYTES: usize = 1_048_576;
+pub const MAX_UPLOAD_BYTES: usize = 5 * 1_048_576;
 pub const MAX_GENERATED_BYTES: usize = 8 * 1_048_576;
 
 fn image_mime(bytes: &[u8]) -> Result<&'static str, AppError> {

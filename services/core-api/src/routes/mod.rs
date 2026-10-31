@@ -1,5 +1,6 @@
 pub mod ai;
 pub mod admin;
+pub mod moderation;
 pub mod assets;
 pub mod auth;
 pub mod catalog;

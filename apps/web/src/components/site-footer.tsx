@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Instagram, Linkedin, Twitter } from "lucide-react";
 import { DooniqLogo } from "@/components/dooniq-logo";
+import { PwaInstall } from "@/components/pwa-install";
 
 const exploreLinks = [
   { label: "Explore", href: "/explore" },
@@ -84,6 +85,7 @@ export function SiteFooter() {
           </nav>
         </div>
 
+        <PwaInstall />
         <div className="mt-12 flex flex-col gap-3 border-t border-black/[0.07] pt-6 text-xs text-black/40 sm:flex-row sm:items-center sm:justify-between">
           <p>© {new Date().getFullYear()} Dooniq. All rights reserved.</p>
           <p>Made for people with taste.</p>

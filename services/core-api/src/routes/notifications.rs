@@ -80,3 +80,9 @@ pub async fn mark_all_read(
         .await?;
     Ok(Json(NotificationUpdateResponse { ok: true }))
 }
+
+pub async fn notify_owner(tx:&mut sqlx::Transaction<'_,sqlx::Postgres>,user_id:&str,kind:&str,target:&str)->Result<(),AppError>{
+    sqlx::query("INSERT INTO notifications(recipient_id,actor_id,kind,target_id) VALUES($1,$1,$2,$3) ON CONFLICT DO NOTHING")
+        .bind(user_id).bind(kind).bind(target).execute(&mut **tx).await?;
+    Ok(())
+}

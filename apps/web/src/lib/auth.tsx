@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState } from 'react';
+import { showToast } from './toast';
 
 type User = { id: string; username: string; email?: string; display_name?: string; avatar_url?: string; verified?: boolean; roles?: string[] } | null;
 
@@ -62,6 +63,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (!response.ok) return;
         setUser(await response.json());
         setToken('cookie-session');
+        const url=new URL(window.location.href);
+        if(url.searchParams.get('auth')==='google'){
+          showToast(url.searchParams.get('welcome')==='true'?'Welcome! Start with 50 free credits and create up to 5 generations a day.':'Welcome back. Your next idea is waiting.');
+          url.searchParams.delete('auth');url.searchParams.delete('welcome');
+          window.history.replaceState(window.history.state,'',url.pathname+url.search+url.hash);
+        }
       } catch {}
     }
     void restoreSession();
@@ -79,6 +86,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const data = await res.json();
     setUser(data.user);
     setToken('cookie-session');
+    showToast('Welcome back. Your next idea is waiting.');
   }
 
   async function signup(username: string, email: string, password: string, role: string) {
@@ -92,6 +100,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const data = await res.json();
     setUser(data.user);
     setToken('cookie-session');
+    showToast('Welcome! Start with 50 free credits and create up to 5 generations a day.');
   }
 
   function logout() {

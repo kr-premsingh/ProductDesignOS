@@ -63,7 +63,7 @@ function SiteNavInner() {
       <header className="sticky top-0 z-40 border-b border-black/[0.07] bg-[rgba(250,250,252,0.86)] shadow-[0_1px_0_rgba(0,0,0,0.03)] backdrop-blur-xl">
         <nav className="flex w-full flex-wrap items-center gap-3 px-4 py-3 sm:px-6 md:flex-nowrap md:justify-between lg:px-10 2xl:px-16">
           <Link href="/" aria-label="Dooniq home" className="flex min-w-0 flex-1 items-center py-1 md:flex-none">
-            <DooniqLogo decorative className="h-8 w-[152px] shrink-0 text-[#1d1d1f]" />
+            <DooniqLogo decorative className="h-7 w-[133px] shrink-0 text-[#343438]" />
           </Link>
 
           <div className="hidden items-center gap-2 text-sm text-black/60 md:flex">

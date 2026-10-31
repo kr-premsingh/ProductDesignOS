@@ -23,9 +23,12 @@ import { designPhoto } from "@/lib/artwork";
 import { inspireTiles as fallbackTiles } from "@/lib/mock-data";
 import { FeedCard } from "@/components/feed-card";
 import { SuggestedPeople } from "@/components/suggested-people";
+import { AdminRecommendationControls } from "@/components/admin-recommendation-controls";
+import { AdminImageReviews } from "@/components/admin-image-reviews";
 
 type ProfileData = {
   profile: {
+    id: string;
     username: string;
     display_name?: string;
     bio?: string;
@@ -49,6 +52,7 @@ type ConnectionProfile = { id: string; username: string; display_name?: string; 
 function demoProfile(username: string): ProfileData {
   return {
     profile: {
+      id: `demo:${username}`,
       username,
       display_name: "Dooniq Studio",
       bio: "The official Dooniq showcase — remixable directions across posters, merch, socials, and interiors.",
@@ -80,7 +84,7 @@ export default function ProfilePage({ params }: { params: { username: string } }
   const [followBusy, setFollowBusy] = useState(false);
   const [savedTiles, setSavedTiles] = useState<Tile[]>([]);
   const [connectionsView, setConnectionsView] = useState<ConnectionsView | null>(null);
-  const isOwner = user?.username === params.username;
+  const isOwner = Boolean(user && data && user.id === data.profile.id);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -247,7 +251,7 @@ export default function ProfilePage({ params }: { params: { username: string } }
                 )}
               </div>
             </div>
-            <div className="flex shrink-0 gap-2">
+            <div className="flex flex-wrap shrink-0 gap-2">
               {isOwner ? (
                 <>
                   <button
@@ -435,6 +439,8 @@ export default function ProfilePage({ params }: { params: { username: string } }
           </div>
         ) : null}
       </section>
+      <AdminRecommendationControls profileId={profile.username === params.username ? profile.id : ""} />
+      <AdminImageReviews profileId={profile.username === params.username ? profile.id : ""} />
     </main>
   );
 }

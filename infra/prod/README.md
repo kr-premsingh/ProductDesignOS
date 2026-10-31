@@ -6,18 +6,25 @@ The active deployment is the Mac mini, Compose project `dooniq-mac`, behind Clou
 
 ### Deploying the public-beta hardening changes
 
-Apply migrations 009, 010, and 013 before starting the new API against an existing database; production was previously missing the purchases/user-state tables. These schema migrations are idempotent and do not reseed the catalog. Keep production AI disabled until the native image server has been benchmarked on the Mac. Set a genuinely random JWT secret: the example value is not safe, even if it meets a length check. Rotate an example secret privately and expect existing sessions to require a fresh sign-in.
+Apply migrations 009, 010, 013, 014, 015, and 016 before starting the new API against an existing database; production was previously missing the purchases/user-state tables. These schema migrations are idempotent and do not reseed the catalog. Keep production AI disabled until the native image server has been benchmarked on the Mac. Set a genuinely random JWT secret: the example value is not safe, even if it meets a length check. Rotate an example secret privately and expect existing sessions to require a fresh sign-in.
 
 ```sh
 cd ~/ProductDesignOS
 sh scripts/backup-prod.sh
-docker compose -p dooniq-mac --env-file infra/prod/.env -f infra/prod/docker-compose.yml build core-api web
+docker compose -p dooniq-mac --env-file infra/prod/.env -f infra/prod/docker-compose.yml build moderation core-api web
+docker compose -p dooniq-mac --env-file infra/prod/.env -f infra/prod/docker-compose.yml up -d --no-deps --wait --wait-timeout 300 moderation
 docker compose -p dooniq-mac --env-file infra/prod/.env -f infra/prod/docker-compose.yml exec -T postgres \
   sh -c 'exec psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < services/core-api/migrations/009_purchases.sql
 docker compose -p dooniq-mac --env-file infra/prod/.env -f infra/prod/docker-compose.yml exec -T postgres \
   sh -c 'exec psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < services/core-api/migrations/010_user_state.sql
 docker compose -p dooniq-mac --env-file infra/prod/.env -f infra/prod/docker-compose.yml exec -T postgres \
   sh -c 'exec psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < services/core-api/migrations/013_session_revocation.sql
+docker compose -p dooniq-mac --env-file infra/prod/.env -f infra/prod/docker-compose.yml exec -T postgres \
+  sh -c 'exec psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < services/core-api/migrations/014_recommendation_exclusions.sql
+docker compose -p dooniq-mac --env-file infra/prod/.env -f infra/prod/docker-compose.yml exec -T postgres \
+  sh -c 'exec psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < services/core-api/migrations/015_image_moderation.sql
+docker compose -p dooniq-mac --env-file infra/prod/.env -f infra/prod/docker-compose.yml exec -T postgres \
+  sh -c 'exec psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < services/core-api/migrations/016_owner_notifications.sql
 docker compose -p dooniq-mac --env-file infra/prod/.env -f infra/prod/docker-compose.yml up -d --no-deps core-api web
 curl --fail https://dooniq.com/core-api/health
 curl --fail https://dooniq.com/core-api/ai/status
@@ -28,6 +35,26 @@ The new `asset_data` volume stores uploaded/generated PNG/JPEG/WebP bytes. Do no
 ### Google-only production authentication
 
 Keep `PASSWORD_AUTH_ENABLED=false` in the private production environment. The password signup/login endpoints reject requests before creating an account or session, and `/auth/google/status` advertises `password_enabled=false` so the UI displays only Google sign-in. Missing or failed method discovery never exposes password forms. Local development and the isolated CI stack explicitly enable password fixtures; never use that override in production.
+
+### Admin recommendation exclusions
+
+Migration 014 stores exclusion flags/reasons with the updating admin and timestamp. Admins see search, pagination, reason selection, and exclusion checkboxes at the bottom of their own profile only; the owner check uses the immutable user ID. Other profiles and non-admin viewers do not fetch or render that list.
+
+`GET /admin/recommendation-controls` and `PATCH /admin/recommendation-controls/:id` require current database-backed admin permissions and return private, no-store responses. Cookie writes use the existing origin checks. Normal recommendations filter excluded IDs server-side; renaming a handle cannot bypass an exclusion. Exclusion does not delete the account or hide its public profile.
+
+Grant production admin only after confirming the account's verified Google identity, and include its email in private `ADMIN_EMAILS` for subsequent verified sign-ins. Never grant admin through password signup, profile fields, or client-side role claims. Mark future test accounts excluded with the `Test account` reason; do not infer that real people are test users from their names. Refresh the admin's profile after a role grant to reload the authenticated user roles.
+
+### Publication screening
+
+Uploads accept PNG/JPEG/WebP files up to 5 MiB. New publications require immutable stored bytes, not mutable remote URLs. The private CPU classifier uses pinned Falconsai weights; it retains no uploads and makes no external inference requests. Scores at or below 0.10 pass automatically, scores above 0.10 require review, and scores at or above 0.85 are blocked. Invalid images are rejected; unavailable or uncertain screening keeps the design private for admin approval. This probabilistic detector is not a guarantee of safety and does not retroactively screen the legacy catalog.
+
+The review queue appears only at the bottom of an admin's own profile. Decisions require current database admin permissions and matching pending image bytes. Withdrawal cancels the request/approval; resubmission is screened again. Migration 015 stores review decisions, and migration 016 adds deduplicated owner inbox events for completed generation and successful publication.
+
+### Mobile and advertising
+
+Studio history uses a bounded, keyboard-accessible mobile sheet. Welcome messages describe the initial 50 credits and normal five-generation daily limit, not a daily credit refill. The install card, mascot icons, and public offline fallback provide PWA support. The service worker caches only the public offline page and app icons, never API responses, profiles, or private images.
+
+The shared layout loads Google AdSense publisher `ca-pub-2740152924211240` asynchronously from the document head. No ad placements are inserted by this change. Configure AdSense approval, any legally required consent/CMP, and private/admin review page exclusions before enabling Auto ads.
 
 ### Local image generation
 
@@ -65,6 +92,8 @@ AI_DAILY_LIMIT=5
 Never set `ALLOW_DEMO_AI=true` in production. The public beta requires verified Google accounts for generation. A configured endpoint is not a proof that the server/model is healthy: perform a real generation, check refund behavior on failure, and benchmark it under the web/database load before inviting users. Reference-image conditioning is not implemented by this text-to-image adapter yet.
 
 The deployed API now probes loaded-model readiness before reporting Studio available or charging credits. If the model is warming up or unavailable, it rejects without charging. One job is active at a time; there is no waiting queue, and other submissions receive a busy response. Five jobs per verified account per rolling 24 hours are allowed; failed accepted attempts still count toward this limit. Three directions can be visually similar for a tightly constrained prompt, and output is not guaranteed to be print-ready or licensed for every proposed use.
+
+Current database-backed admins bypass the daily quota and credit debit, but still require verified authentication, loaded-model readiness, and the same single active-job capacity limit. Role revocation removes the bypass immediately on subsequent requests.
 
 ### Model service operations
 

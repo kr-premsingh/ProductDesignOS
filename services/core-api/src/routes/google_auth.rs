@@ -166,10 +166,10 @@ pub async fn callback(
         return Err(AppError::Unauthorized);
     }
 
-    let user = find_or_create_google_user(&state, &claims).await?;
+    let (user,new_user) = find_or_create_google_user(&state, &claims).await?;
     let roles = fetch_roles(&state.pool, &user.id).await?;
     let session_token = issue_token(&state.jwt_secret, &user.id, &user.username, &roles, user.session_version)?;
-    let mut response = Redirect::to(&format!("{}/", config.public_url)).into_response();
+    let mut response = Redirect::to(&format!("{}/?auth=google&welcome={new_user}", config.public_url)).into_response();
     auth::set_session_cookie(&mut response, &session_token)?;
     append_cookie(&mut response, &format!(
         "pdos_google_flow=; Path=/core-api/auth/google; HttpOnly; SameSite=Lax; Max-Age=0{}",
@@ -178,7 +178,7 @@ pub async fn callback(
     Ok(response)
 }
 
-async fn find_or_create_google_user(state: &AppState, claims: &GoogleIdClaims) -> Result<LinkedUser, AppError> {
+async fn find_or_create_google_user(state: &AppState, claims: &GoogleIdClaims) -> Result<(LinkedUser,bool), AppError> {
     let mut tx = state.pool.begin().await?;
     sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
         .bind(&claims.sub).execute(&mut *tx).await?;
@@ -191,7 +191,7 @@ async fn find_or_create_google_user(state: &AppState, claims: &GoogleIdClaims) -
                 .bind(&user.id).execute(&mut *tx).await?;
         }
         tx.commit().await?;
-        return Ok(user);
+        return Ok((user,false));
     }
 
     let matches = sqlx::query_scalar::<_, String>(
@@ -235,7 +235,7 @@ async fn find_or_create_google_user(state: &AppState, claims: &GoogleIdClaims) -
     let user = sqlx::query_as::<_, LinkedUser>("SELECT id, username, email, session_version FROM users WHERE id = $1")
         .bind(&user_id).fetch_one(&mut *tx).await?;
     tx.commit().await?;
-    Ok(user)
+    Ok((user,matches.is_empty()))
 }
 
 async fn unique_username(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, email: &str) -> Result<String, AppError> {

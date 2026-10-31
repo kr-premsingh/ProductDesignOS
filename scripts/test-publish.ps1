@@ -123,8 +123,10 @@ $statusAfterUnfollow = Invoke-RestMethod -Uri "$base/users/$username/follow" -He
 Assert-True (-not $statusAfterUnfollow.active) "Follow status remained active after unfollow"
 
 $artistNotifications = Invoke-RestMethod -Uri "$base/notifications" -Headers $headers
-Assert-True ($artistNotifications.unread_count -eq 1 -and $artistNotifications.notifications[0].kind -eq "new_follower") "New-follower notification was missing"
-Assert-True ($artistNotifications.notifications[0].actor_avatar_url -eq $followerAvatarUrl -and $artistNotifications.notifications[0].actor_verified -eq $false) "Notification actor omitted avatar or verification state"
+$followerNotice=$artistNotifications.notifications|Where-Object{$_.kind -eq 'new_follower'}|Select-Object -First 1
+Assert-True ([bool]$followerNotice) "New-follower notification was missing"
+Assert-True ($followerNotice.actor_avatar_url -eq $followerAvatarUrl -and $followerNotice.actor_verified -eq $false) "Notification actor omitted avatar or verification state"
+Assert-True ([bool]($artistNotifications.notifications|Where-Object{$_.kind -eq 'design_published' -and $_.target_id -eq $design.id})) 'Owner publication notification was missing'
 $followerNotifications = Invoke-RestMethod -Uri "$base/notifications" -Headers $followerHeaders
 Assert-True ($followerNotifications.unread_count -eq 1 -and $followerNotifications.notifications[0].kind -eq "new_design") "New-design notification was missing"
 Assert-True ($followerNotifications.notifications[0].actor_avatar_url -eq $avatarUrl -and $followerNotifications.notifications[0].actor_verified -eq $false) "Design notification actor omitted avatar or verification state"

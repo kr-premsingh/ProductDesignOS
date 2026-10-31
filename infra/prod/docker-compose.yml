@@ -53,6 +53,7 @@ services:
       LOCAL_IMAGE_API_URL: ${LOCAL_IMAGE_API_URL:-http://host.docker.internal:1234}
       AI_DAILY_LIMIT: ${AI_DAILY_LIMIT:-5}
       ASSET_DIR: /app/data/assets
+      MODERATION_URL: http://moderation:8080/classify
       OPENAI_API_KEY: ${OPENAI_API_KEY}
       OPENAI_IMAGE_MODEL: ${OPENAI_IMAGE_MODEL:-gpt-image-1}
     expose:
@@ -62,6 +63,19 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+
+  moderation:
+    build:
+      context: ../../services/moderation
+    restart: unless-stopped
+    expose:
+      - "8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
 
   postgres:
     image: postgres:15-alpine

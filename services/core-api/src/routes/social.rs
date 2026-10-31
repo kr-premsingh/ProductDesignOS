@@ -49,6 +49,7 @@ pub async fn recommended_users(
          LEFT JOIN follows f ON f.followed_id = u.id
          LEFT JOIN designs d ON d.owner_id = u.id AND d.visibility = 'public'
          WHERE u.id <> $1
+                     AND NOT EXISTS (SELECT 1 FROM recommendation_exclusions excluded WHERE excluded.user_id = u.id AND excluded.excluded)
            AND NOT EXISTS (
              SELECT 1 FROM follows mine WHERE mine.follower_id = $1 AND mine.followed_id = u.id
            )
@@ -310,18 +311,26 @@ pub async fn set_design_visibility(
     current_user: CurrentUser,
     Path(design_id): Path<String>,
     Json(payload): Json<VisibilityPayload>,
-) -> Result<Json<Design>, AppError> {
+) -> Result<Json<super::moderation::PublicationResponse>, AppError> {
     if payload.visibility != "public" && payload.visibility != "private" && payload.visibility != "followers" {
         return Err(AppError::BadRequest("visibility must be public | followers | private".to_string()));
     }
 
-    let previous_visibility: Option<String> = sqlx::query_scalar(
-        "SELECT visibility FROM designs WHERE id = $1 AND owner_id = $2",
+    let existing: (String,String) = sqlx::query_as(
+        "SELECT visibility,asset_url FROM designs WHERE id = $1 AND owner_id = $2",
     )
     .bind(&design_id)
     .bind(&current_user.id)
     .fetch_optional(&state.pool)
-    .await?;
+    .await?.ok_or(AppError::NotFound)?;
+    let previous_visibility=existing.0;
+    let assessment=if payload.visibility=="private" {None} else {Some(super::moderation::assess(&state,&design_id,&existing.1).await?)};
+    let effective_visibility=if assessment.as_ref().is_some_and(|result|result.status!="approved") {"private"} else {payload.visibility.as_str()};
+    let mut tx=state.pool.begin().await?;
+    sqlx::query_scalar::<_,String>("SELECT id FROM designs WHERE id=$1 AND owner_id=$2 FOR UPDATE")
+        .bind(&design_id).bind(&current_user.id).fetch_optional(&mut *tx).await?.ok_or(AppError::NotFound)?;
+    if let Some(result)=&assessment {super::moderation::record(&mut tx,&design_id,&payload.visibility,result).await?;}
+    else {sqlx::query("UPDATE design_moderation SET status='cancelled',updated_at=now() WHERE design_id=$1 AND status IN ('pending','approved','cancelled')").bind(&design_id).execute(&mut *tx).await?;}
 
     let design = sqlx::query_as::<_, Design>(
         "UPDATE designs SET visibility = $3
@@ -330,17 +339,20 @@ pub async fn set_design_visibility(
     )
     .bind(&design_id)
     .bind(&current_user.id)
-    .bind(&payload.visibility)
-    .fetch_optional(&state.pool)
+    .bind(effective_visibility)
+    .fetch_optional(&mut *tx)
     .await?
     .ok_or(AppError::NotFound)?;
+    if effective_visibility!="private" {super::notifications::notify_owner(&mut tx,&current_user.id,"design_published",&design_id).await?;}
+    tx.commit().await?;
+    if let Some(result)=&assessment {if result.status=="rejected" {return Err(AppError::BadRequest(result.reason.clone()));}}
 
-    if previous_visibility.as_deref() == Some("private") && payload.visibility != "private" {
+    if previous_visibility == "private" && effective_visibility != "private" {
         notify_followers_about_design(&state, &current_user.id, &design.id).await?;
     }
 
     // Publishing also boards the design on the owner's public 'Portfolio' board (docs/03).
-    if payload.visibility == "public" {
+    if effective_visibility == "public" {
         let board_id: String = sqlx::query_scalar(
             "INSERT INTO boards (id, owner_id, name, visibility)
              VALUES ($1, $2, 'Portfolio', 'public')
@@ -362,7 +374,7 @@ pub async fn set_design_visibility(
         .await?;
     }
 
-    Ok(Json(design))
+    Ok(Json(super::moderation::PublicationResponse {design,publication_status:assessment.map(|result|result.status).unwrap_or_else(||"private".to_string())}))
 }
 
 #[derive(serde::Deserialize)]

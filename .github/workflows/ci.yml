@@ -17,6 +17,7 @@ jobs:
       - run: npm install
       - run: npm run typecheck
       - run: npm run test
+      - run: node scripts/test-pwa.mjs
       - run: npm run build
 
   api-integration:
@@ -37,10 +38,12 @@ jobs:
           ./scripts/test-credits.ps1
           ./scripts/test-publish.ps1
           ./scripts/test-auth.ps1
+          ./scripts/test-recommendations.ps1
           ./scripts/test-saved.ps1
           ./scripts/test-state.ps1
           ./scripts/test-orders.ps1
           ./scripts/test-ai.ps1
+          ./scripts/test-moderation.ps1
       - name: Disabled AI must not charge credits
         shell: pwsh
         run: |

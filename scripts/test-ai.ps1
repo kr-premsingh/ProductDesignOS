@@ -53,6 +53,8 @@ Assert-True ($job.status -eq "running" -and $job.variants.Count -eq 0) "New job 
 $complete = Wait-Job $job.job_id $headers
 Assert-True ($complete.status -eq "complete" -and $complete.variants.Count -eq 3) "Local provider did not persist three variants"
 Assert-True ((Balance $headers) -eq 49) "Successful generation did not charge exactly one credit"
+$ownerInbox=Invoke-RestMethod "$base/notifications" -Headers $headers
+Assert-True ([bool]($ownerInbox.notifications|Where-Object{$_.kind -eq 'design_generated' -and $_.target_id -eq $job.job_id})) 'Owner generation notification was missing'
 foreach ($variant in $complete.variants) {
   Assert-True ($variant.asset_url -eq "/core-api/assets/$($variant.design_id)") "Generated image was not stored durably"
   $image = Invoke-WebRequest "$base/assets/$($variant.design_id)" -Headers $headers
@@ -79,6 +81,19 @@ for ($index = 3; $index -lt $status.daily_limit; $index++) {
 Assert-Rejected "over daily limit" 409 $headers
 
 if ($env:PDOS_TEST_COMPOSE_FILE) {
+  docker compose -p dooniq-launch-check -f $env:PDOS_TEST_COMPOSE_FILE exec -T postgres psql -U pdos -d dooniq_launch_test -v ON_ERROR_STOP=1 -c "INSERT INTO user_roles(user_id,role) VALUES ('$($auth.user.id)','admin') ON CONFLICT DO NOTHING"
+  if ($LASTEXITCODE -ne 0) { throw 'Could not create isolated unlimited-admin fixture' }
+  $adminAuth=Invoke-RestMethod -Method Post "$base/auth/login" -ContentType 'application/json' -Body (@{ username=$username; password='testpass123' } | ConvertTo-Json)
+  $adminHeaders=@{ Authorization="Bearer $($adminAuth.token)" }
+  $adminStatus=Invoke-RestMethod "$base/ai/status" -Headers $adminHeaders
+  Assert-True ($adminStatus.unlimited -and $null -eq $adminStatus.daily_limit -and $adminStatus.credits_cost -eq 0) 'Admin generation limits were not bypassed'
+  $adminBalance=Balance $adminHeaders
+  $adminJob=Submit-Job 'admin generation beyond ordinary quota' $adminHeaders
+  Assert-True ((Wait-Job $adminJob.job_id $adminHeaders).status -eq 'complete') 'Admin could not generate beyond the daily quota'
+  Assert-True ((Balance $adminHeaders) -eq $adminBalance) 'Admin generation deducted credits'
+  docker compose -p dooniq-launch-check -f $env:PDOS_TEST_COMPOSE_FILE exec -T postgres psql -U pdos -d dooniq_launch_test -v ON_ERROR_STOP=1 -c "DELETE FROM user_roles WHERE user_id='$($auth.user.id)' AND role='admin'"
+  if ($LASTEXITCODE -ne 0) { throw 'Could not revoke isolated admin fixture' }
+  Assert-True (-not (Invoke-RestMethod "$base/ai/status" -Headers $adminHeaders).unlimited) 'Revoked admin retained unlimited generation'
   $recoveryName = "recovery$run"
   $recovery = Invoke-RestMethod -Method Post -Uri "$base/auth/signup" -ContentType "application/json" -Body (@{ username = $recoveryName; email = "$recoveryName@test.dev"; password = "testpass123" } | ConvertTo-Json)
   $recoveryHeaders = @{ Authorization = "Bearer $($recovery.token)" }

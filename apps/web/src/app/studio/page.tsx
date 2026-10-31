@@ -2,6 +2,8 @@
 
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { createPortal } from "react-dom";
+import { showToast } from "@/lib/toast";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -114,6 +116,7 @@ function StudioPageInner() {
   const searchParams = useSearchParams();
   const sourceDesignId = searchParams.get("source");
   const sourcePrompt = searchParams.get("prompt") || "";
+  const requestedJob=searchParams.get('job');
 
   const { user, token } = useAuth();
   const [categories, setCategories] = useState<ApiCategory[]>([]);
@@ -125,9 +128,12 @@ function StudioPageInner() {
   const [status, setStatus] = useState<JobStatus>("idle");
   const [aiAvailable, setAiAvailable] = useState<boolean | null>(null);
   const [verificationRequired, setVerificationRequired] = useState(true);
+  const [generationCost, setGenerationCost] = useState(1);
   const [error, setError] = useState<string | null>(null);
   const [history, setHistory] = useState<Session[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const historyPanel = useRef<HTMLDivElement>(null);
+  const historyTrigger = useRef<HTMLButtonElement>(null);
   const [authOpen, setAuthOpen] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [sourceTile, setSourceTile] = useState<Tile | null>(null);
@@ -141,20 +147,46 @@ function StudioPageInner() {
   const pollingRef = useRef<AbortController | null>(null);
 
   const hasSource = Boolean(sourceTile || sourceImage);
+  useEffect(()=>{
+    if(!token||!requestedJob)return;
+    setStatus('running');setError(null);
+    waitForJob(requestedJob).then((next)=>{setVariants(next);setStatus('complete');})
+      .catch((failure)=>{if(failure.name!=='AbortError'){setStatus('failed');setError(failure.message);}});
+    return()=>pollingRef.current?.abort();
+  },[token,requestedJob]);
+
+  useEffect(() => {
+    if (!historyOpen) return;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    historyPanel.current?.querySelector<HTMLButtonElement>('button')?.focus();
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setHistoryOpen(false);
+      if (event.key !== "Tab") return;
+      const controls = historyPanel.current?.querySelectorAll<HTMLElement>('button:not([disabled]),a[href]');
+      if (!controls?.length) return;
+      const first = controls[0], last = controls[controls.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    };
+    document.addEventListener("keydown", handleKey);
+    return () => { document.body.style.overflow = overflow; document.removeEventListener("keydown", handleKey); historyTrigger.current?.focus(); };
+  }, [historyOpen]);
 
   useEffect(() => {
     const controller = new AbortController();
     const coreApiUrl = process.env.NEXT_PUBLIC_CORE_API_URL || "/core-api";
-    fetch(`${coreApiUrl}/ai/status`, { signal: controller.signal, cache: "no-store" })
+    fetch(`${coreApiUrl}/ai/status`, { signal: controller.signal, cache: "no-store", headers: token ? { Authorization: `Bearer ${token}` } : undefined })
       .then(async (response) => {
         if (!response.ok) throw new Error("Studio availability could not be checked");
         const availability = await response.json();
         setAiAvailable(Boolean(availability.enabled));
         setVerificationRequired(availability.requires_verified_account !== false);
+        setGenerationCost(availability.credits_cost === 0 ? 0 : 1);
       })
       .catch((error) => { if (error.name !== "AbortError") setAiAvailable(false); });
     return () => { controller.abort(); pollingRef.current?.abort(); };
-  }, []);
+  }, [token]);
 
   useEffect(() => {
     const localHistory = loadHistory();
@@ -383,6 +415,8 @@ function StudioPageInner() {
       setVariants(nextVariants);
       setStatus("complete");
       persistHistory([{ ...session, variantCount: nextVariants.length }, ...history.filter((item) => item.id !== session.id)]);
+      showToast('Your three design directions are ready.');
+      window.dispatchEvent(new Event('dooniq:notifications'));
       setTimeout(() => resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
     } catch (err: any) {
       if (err?.name === "AbortError") return;
@@ -454,11 +488,14 @@ function StudioPageInner() {
           <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-black/40">Dooniq Studio</p>
           <h1 className="mt-1.5 text-3xl font-black tracking-tight sm:text-5xl">Describe it. Direct it. Ship it.</h1>
           <p className="mt-2 max-w-lg text-sm leading-6 text-black/50">
-            Turn a feeling into three distinct, remixable design directions. 1 credit per generation.
+            Turn a feeling into three distinct, remixable design directions. {generationCost === 0 ? "No credits required for admins." : "1 credit per generation."}
           </p>
         </div>
         <button
+          ref={historyTrigger}
           onClick={() => setHistoryOpen((open) => !open)}
+          aria-expanded={historyOpen}
+          aria-haspopup="dialog"
           className="inline-flex items-center gap-2 rounded-full border border-black/[0.12] bg-white px-4 py-2.5 text-sm font-semibold shadow-sm transition hover:border-black"
         >
           <History size={15} /> History {history.length ? `(${history.length})` : ""}
@@ -467,7 +504,7 @@ function StudioPageInner() {
 
       <div className="grid gap-6 lg:grid-cols-[400px_1fr] lg:gap-10">
         {/* Control panel */}
-        <section className="space-y-5 lg:sticky lg:top-24 lg:self-start">
+        <section className="min-w-0 space-y-5 lg:sticky lg:top-24 lg:self-start">
           {aiAvailable === false ? <p role="status" className="text-sm font-semibold text-black/60">Studio is temporarily unavailable. No credits will be charged.</p> : null}
           {!user ? (
             <div className="flex items-center justify-between gap-3 rounded-3xl border border-magenta/30 bg-magenta/[0.06] px-5 py-4">
@@ -630,38 +667,40 @@ function StudioPageInner() {
               {status === "running" ? "Crafting your directions…" : "Generate 3 directions"}
             </button>
             {status === "running" ? (
-              <p className="mt-3 text-center text-xs text-black/45">Usually takes a few seconds.</p>
+              <p className="mt-3 text-center text-xs text-black/45">Usually takes about two minutes for three images.</p>
             ) : null}
             {error ? <p className="mt-3 text-center text-sm font-semibold text-magenta">{error}</p> : null}
           </div>
 
-          {historyOpen && history.length ? (
-            <div className="rounded-3xl border border-black/[0.08] bg-white p-4 shadow-sm">
+          {historyOpen ? createPortal(<>
+            <div className="fixed inset-0 z-[75] bg-black/30" aria-hidden="true" onClick={() => setHistoryOpen(false)} />
+            <div ref={historyPanel} role="dialog" aria-modal="true" aria-label="Studio history" className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-[80] flex max-h-[calc(100dvh-2rem)] flex-col rounded-lg border border-black/10 bg-white p-4 text-[#1d1d1f] shadow-xl md:bottom-auto md:left-auto md:right-6 md:top-20 md:w-96 md:max-h-[calc(100dvh-6rem)]">
               <div className="mb-2 flex items-center justify-between px-1">
                 <p className="text-xs font-bold uppercase tracking-[0.16em] text-black/40">Recent sessions</p>
-                <button onClick={() => setHistoryOpen(false)} aria-label="Close history"><X size={15} className="text-black/40" /></button>
+                <button onClick={() => setHistoryOpen(false)} aria-label="Close history" className="grid h-11 w-11 place-items-center rounded-md hover:bg-black/5"><X size={18} className="text-black/40" /></button>
               </div>
-              <ul className="divide-y divide-black/[0.06]">
+              <ul className="min-h-0 overflow-y-auto overscroll-contain divide-y divide-black/[0.06]">
                 {history.map((session) => (
                   <li key={session.id} className="group flex items-center gap-3 py-2.5">
                     <button onClick={() => restoreSession(session)} className="min-w-0 flex-1 text-left">
-                      <p className="truncate text-sm font-semibold">{session.prompt}</p>
+                      <p className="line-clamp-2 break-words text-sm font-semibold">{session.prompt}</p>
                       <p className="mt-0.5 text-[11px] text-black/40">
                         {new Date(session.createdAt).toLocaleDateString()} · {session.variantCount} variants
                       </p>
                     </button>
-                    <button onClick={() => deleteSession(session.id)} aria-label="Delete session" className="text-black/25 opacity-0 transition hover:text-magenta group-hover:opacity-100">
+                    <button onClick={() => deleteSession(session.id)} aria-label="Delete session" className="grid h-11 w-11 shrink-0 place-items-center rounded-md text-black/40 transition hover:bg-black/5 hover:text-magenta">
                       <Trash2 size={14} />
                     </button>
                   </li>
                 ))}
               </ul>
+              {!history.length ? <p className="py-8 text-center text-sm text-black/50">No saved sessions yet.</p> : null}
             </div>
-          ) : null}
+          </>, document.body) : null}
         </section>
 
         {/* Results */}
-        <section ref={resultsRef} className="scroll-mt-24">
+        <section ref={resultsRef} className="min-w-0 scroll-mt-24">
           {status === "running" ? (
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {[0, 1, 2].map((i) => (
@@ -754,11 +793,11 @@ function StudioPageInner() {
 }
 
 function PublishButton({ designId, token }: { designId: string; token: string | null }) {
-  const [state, setState] = useState<"idle" | "publishing" | "published" | "error">("idle");
-  if (state === "published") {
+  const [state, setState] = useState<"idle" | "publishing" | "published" | "pending" | "error">("idle");
+  if (state === "published" || state === "pending") {
     return (
       <span className="inline-flex items-center justify-center gap-1.5 rounded-full bg-lime px-3 py-2 text-xs font-bold text-charcoal">
-        <Check size={13} /> Published
+        <Check size={13} /> {state === "pending" ? "Pending approval" : "Published"}
       </span>
     );
   }
@@ -774,7 +813,9 @@ function PublishButton({ designId, token }: { designId: string; token: string | 
             headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
             body: JSON.stringify({ visibility: "public" })
           });
-          setState(res.ok ? "published" : "error");
+          const data=await res.json();
+          setState(res.ok ? (data.publication_status === "pending" ? "pending" : "published") : "error");
+          if(res.ok){showToast(data.publication_status==='pending'?'Submitted for admin approval. Your image stays private.':'Your design is now published.');window.dispatchEvent(new Event('dooniq:notifications'));}
         } catch {
           setState("error");
         }

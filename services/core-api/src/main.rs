@@ -56,13 +56,18 @@ async fn main() {
         .route("/auth/google/callback", get(routes::google_auth::callback))
         .route("/admin/providers", get(routes::admin::list_pending_providers))
         .route("/admin/providers/:id/approve", post(routes::admin::approve_provider))
+        .route("/admin/recommendation-controls", get(routes::admin::list_recommendation_controls))
+        .route("/admin/recommendation-controls/:id", axum::routing::patch(routes::admin::update_recommendation_control))
+        .route("/admin/image-reviews", get(routes::admin::list_image_reviews))
+        .route("/admin/image-reviews/:id", axum::routing::patch(routes::admin::review_image))
         .route("/waitlist", post(routes::public::join_waitlist))
         .route("/categories", get(routes::catalog::list_categories))
         .route("/assets/:id", get(routes::assets::get_asset))
         .route("/designs/:id", get(routes::catalog::get_design))
         .route(
             "/designs",
-            get(routes::catalog::list_designs).post(routes::catalog::create_design),
+            get(routes::catalog::list_designs).post(routes::catalog::create_design)
+                .layer(axum::extract::DefaultBodyLimit::max(8 * 1_048_576)),
         )
         .route("/ai/jobs", post(routes::ai::create_job))
         .route("/ai/status", get(routes::ai::status))

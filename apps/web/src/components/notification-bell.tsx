@@ -8,7 +8,7 @@ import { useAuth } from "@/lib/auth";
 
 type NotificationItem = {
   id: number;
-  kind: "new_follower" | "new_design";
+  kind: "new_follower" | "new_design" | "design_generated" | "design_published";
   actor_username: string;
   actor_display_name?: string;
   actor_avatar_url?: string;
@@ -145,7 +145,9 @@ export function NotificationBell() {
           <div className="min-h-0 max-h-[min(32rem,70dvh)] overflow-y-auto overscroll-contain md:max-h-[min(24rem,65dvh)]">
             {state.notifications.length ? state.notifications.map((notification) => {
               const isFollow = notification.kind === "new_follower";
-              const href = isFollow ? `/profile/${encodeURIComponent(notification.actor_username)}` : `/design/${encodeURIComponent(notification.target_id)}`;
+              const isGenerated=notification.kind==='design_generated';
+              const isPublished=notification.kind==='design_published';
+              const href = isGenerated ? `/studio?job=${encodeURIComponent(notification.target_id)}` : isFollow ? `/profile/${encodeURIComponent(notification.actor_username)}` : `/design/${encodeURIComponent(notification.target_id)}`;
               return (
                 <Link key={notification.id} href={href} onClick={() => { void markRead(notification.id); setOpen(false); }} className={`flex items-start gap-3 border-b border-black/[0.05] px-4 py-4 transition hover:bg-[#f7f9fa] md:py-3 ${notification.read_at ? "" : "bg-[#f4fbfb]"}`}>
                   <span className={`relative grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-full ${isFollow ? "bg-magenta/10 text-magenta" : "bg-cyan/20 text-[#14666b]"}`}>
@@ -153,7 +155,7 @@ export function NotificationBell() {
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block break-words text-sm leading-5 text-[#1d1d1f]">
-                      <b>{notification.actor_display_name || `@${notification.actor_username}`}</b>{notification.actor_verified ? <BadgeCheck size={13} className="ml-1 inline text-cyan" aria-label="Verified account" /> : null}{isFollow ? " followed you" : " published a new design"}
+                      {isGenerated ? 'Your three design directions are ready.' : isPublished ? 'Your design is now published.' : <><b>{notification.actor_display_name || `@${notification.actor_username}`}</b>{notification.actor_verified ? <BadgeCheck size={13} className="ml-1 inline text-cyan" aria-label="Verified account" /> : null}{isFollow ? " followed you" : " published a new design"}</>}
                     </span>
                     <span className="mt-1 block text-[11px] text-black/40">{new Date(notification.created_at).toLocaleString()}</span>
                   </span>

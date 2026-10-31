@@ -34,6 +34,7 @@ services:
       LOCAL_IMAGE_API_URL: http://image-mock:1234
       ADMIN_EMAILS: ${PDOS_TEST_ADMIN_EMAIL:-unverified-admin@test.dev}
       ASSET_DIR: /app/data/assets
+      MODERATION_URL: http://image-mock:1234/classify
     ports:
       - "127.0.0.1:14100:4100"
     volumes:

@@ -34,6 +34,9 @@ export function SuggestedPeople({ title = "Creators to follow" }: { title?: stri
     setLoaded(false);
     setFailed(false);
     const apiUrl = process.env.NEXT_PUBLIC_CORE_API_URL || "/core-api";
+    let latestRequest = 0;
+    const load = () => {
+    const request = ++latestRequest;
     fetch(`${apiUrl}/users/recommended?limit=8`, {
       headers: { Authorization: `Bearer ${token}` },
       cache: "no-store"
@@ -43,19 +46,27 @@ export function SuggestedPeople({ title = "Creators to follow" }: { title?: stri
         return response.json();
       })
       .then((result) => {
-        if (active) setPeople(Array.isArray(result) ? result : []);
+        if (active && request === latestRequest) { setPeople(Array.isArray(result) ? result : []); setFailed(false); }
       })
       .catch(() => {
-        if (active) {
+        if (active && request === latestRequest) {
           setPeople([]);
           setFailed(true);
         }
       })
       .finally(() => {
-        if (active) setLoaded(true);
+        if (active && request === latestRequest) setLoaded(true);
       });
+    };
+    load();
+    const interval = window.setInterval(load, 60_000);
+    window.addEventListener("dooniq:recommendations", load);
+    window.addEventListener("focus", load);
     return () => {
       active = false;
+      window.clearInterval(interval);
+      window.removeEventListener("dooniq:recommendations", load);
+      window.removeEventListener("focus", load);
     };
   }, [token]);
 

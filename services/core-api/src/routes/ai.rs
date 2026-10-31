@@ -2,6 +2,7 @@ use axum::{
     extract::{Path, State},
     http::StatusCode,
     Json,
+    response::{IntoResponse, Response},
 };
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
@@ -46,16 +47,21 @@ pub struct AiStatusResponse {
     pub enabled: bool,
     pub provider: &'static str,
     pub credits_cost: i32,
-    pub daily_limit: i64,
+    pub daily_limit: Option<i64>,
+    pub unlimited: bool,
     pub requires_verified_account: bool,
 }
 
-pub async fn status(State(state): State<AppState>) -> Json<AiStatusResponse> {
-    Json(AiStatusResponse {
+pub async fn status(State(state): State<AppState>, user: Option<CurrentUser>) -> Response {
+    let unlimited = user.as_ref().is_some_and(|user| user.roles.iter().any(|role| role == "admin"));
+    let mut response = Json(AiStatusResponse {
         enabled: (state.allow_demo_ai && state.ai_provider.name() == "stub") || state.ai_provider.is_available().await,
-        provider: state.ai_provider.name(), credits_cost: REMIX_CREDITS_COST, daily_limit: state.ai_daily_limit,
+        provider: state.ai_provider.name(), credits_cost: if unlimited { 0 } else { REMIX_CREDITS_COST },
+        daily_limit: if unlimited { None } else { Some(state.ai_daily_limit) }, unlimited,
         requires_verified_account: !state.allow_demo_ai,
-    })
+    }).into_response();
+    response.headers_mut().insert(axum::http::header::CACHE_CONTROL, axum::http::HeaderValue::from_static("private, no-store"));
+    response
 }
 
 #[derive(Deserialize)]
@@ -103,10 +109,12 @@ pub async fn create_job(
         return Err(AppError::Unavailable("The image model is temporarily unavailable. No credits were charged.".to_string()));
     }
     let job_id = uuid::Uuid::new_v4().to_string();
-    let mut tx = debit_credits(&state, &current_user.id, REMIX_CREDITS_COST, &job_id).await?;
+    let unlimited = current_user.roles.iter().any(|role| role == "admin");
+    let cost = if unlimited { 0 } else { REMIX_CREDITS_COST };
+    let mut tx = debit_credits(&state, &current_user.id, cost, &job_id).await?;
     let recent_jobs: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM ai_jobs WHERE user_id = $1 AND created_at > now() - interval '24 hours'")
         .bind(&current_user.id).fetch_one(&mut *tx).await?;
-    if recent_jobs >= state.ai_daily_limit {
+    if !unlimited && recent_jobs >= state.ai_daily_limit {
         return Err(AppError::Conflict("Daily generation limit reached. No credits were charged.".to_string()));
     }
     sqlx::query(
@@ -119,7 +127,7 @@ pub async fn create_job(
     .bind(&payload.source_design_id)
     .bind(&payload.prompt)
     .bind(state.ai_provider.name())
-    .bind(REMIX_CREDITS_COST)
+    .bind(cost)
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -130,7 +138,7 @@ pub async fn create_job(
         if let Err(error) = complete_job(&state, &current_user.id, &payload, &category_id, &job_id).await {
             let _ = error;
             tracing::warn!(%job_id, "AI job failed; reconciling credits");
-            if let Err(_) = refund_credits(&state, &current_user.id, REMIX_CREDITS_COST, &job_id).await {
+            if let Err(_) = refund_credits(&state, &current_user.id, cost, &job_id).await {
                 tracing::error!(%job_id, "AI refund failed; startup reconciliation is required");
             }
         }
@@ -172,6 +180,7 @@ async fn complete_job(state: &AppState, user_id: &str, payload: &CreateJobPayloa
         .bind(&ids_only)
         .execute(&mut *tx)
         .await?;
+    super::notifications::notify_owner(&mut tx,user_id,"design_generated",job_id).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -233,6 +242,7 @@ async fn debit_credits(state: &AppState, user_id: &str, cost: i32, job_id: &str)
         return Err(AppError::BadRequest("not enough credits".to_string()));
     }
 
+    if cost > 0 {
     sqlx::query(
         "INSERT INTO credit_ledger_entries (id, user_id, delta, balance_after, reason, ref_type, ref_id) VALUES ($1, $2, $3, $4, 'ai_generation', 'ai_job', $5)",
     )
@@ -243,6 +253,7 @@ async fn debit_credits(state: &AppState, user_id: &str, cost: i32, job_id: &str)
     .bind(job_id)
     .execute(&mut *tx)
     .await?;
+    }
     Ok(tx)
 }
 
@@ -264,6 +275,7 @@ async fn refund_credits(state: &AppState, user_id: &str, amount: i32, job_id: &s
     .await?
     .unwrap_or(0);
 
+    if amount > 0 {
     sqlx::query(
         "INSERT INTO credit_ledger_entries (id, user_id, delta, balance_after, reason, ref_type, ref_id) VALUES ($1, $2, $3, $4, 'refund', 'ai_job', $5)",
     )
@@ -274,6 +286,7 @@ async fn refund_credits(state: &AppState, user_id: &str, amount: i32, job_id: &s
     .bind(job_id)
     .execute(&mut *tx)
     .await?;
+    }
     sqlx::query("UPDATE ai_jobs SET status = 'failed', error = 'Generation failed or was interrupted. Credits refunded.', completed_at = now() WHERE id = $1")
         .bind(job_id).execute(&mut *tx).await?;
     tx.commit().await?;

@@ -21,6 +21,7 @@ pub async fn list_categories(State(state): State<AppState>) -> Result<Json<Vec<C
 }
 
 pub(crate) const DESIGN_VISIBILITY_SQL: &str = "d.visibility = 'public' OR d.owner_id = $2
+            OR (EXISTS(SELECT 1 FROM user_roles WHERE user_id=$2 AND role='admin') AND EXISTS(SELECT 1 FROM design_moderation WHERE design_id=d.id AND status='pending'))
             OR EXISTS(SELECT 1 FROM purchases p WHERE p.design_id = d.id AND p.buyer_id = $2)
             OR (d.visibility = 'followers' AND EXISTS(
                 SELECT 1 FROM follows f WHERE f.followed_id = d.owner_id AND f.follower_id = $2))";
@@ -79,14 +80,13 @@ pub async fn create_design(
     State(state): State<AppState>,
     current_user: CurrentUser,
     Json(payload): Json<CreateDesignPayload>,
-) -> Result<Json<Design>, AppError> {
+) -> Result<Json<super::moderation::PublicationResponse>, AppError> {
     let asset_url = payload.asset_url.trim();
     let valid_data_image = ["data:image/png;base64,", "data:image/jpeg;base64,", "data:image/webp;base64,"]
         .iter()
         .any(|prefix| asset_url.starts_with(prefix));
-    let valid_remote_image = asset_url.starts_with("https://") && asset_url.len() <= 2_048;
-    if (!valid_data_image && !valid_remote_image) || asset_url.len() > 1_400_000 {
-        return Err(AppError::BadRequest("upload a PNG, JPEG, or WebP image up to 1 MB, or provide an HTTPS image URL".to_string()));
+    if !valid_data_image || asset_url.len() > crate::routes::assets::MAX_UPLOAD_BYTES.div_ceil(3) * 4 + 32 {
+        return Err(AppError::BadRequest("upload a PNG, JPEG, or WebP file up to 5 MB so it can be screened".to_string()));
     }
     if payload.title.as_deref().unwrap_or_default().trim().is_empty()
         || payload.title.as_deref().unwrap_or_default().trim().len() > 160
@@ -120,11 +120,16 @@ pub async fn create_design(
         .map(|tag| tag.chars().take(40).collect())
         .collect();
 
-    let stored_asset = if valid_data_image {
-        crate::routes::assets::store_upload(&state, &id, asset_url).await?
-    } else {
-        asset_url.to_string()
-    };
+    let stored_asset=crate::routes::assets::store_upload(&state,&id,asset_url).await?;
+    let assessment=if visibility=="private" {None} else {Some(super::moderation::assess(&state,&id,&stored_asset).await?)};
+    if let Some(result)=&assessment {
+        if result.status=="rejected" {
+            let _=tokio::fs::remove_file(state.asset_dir.join(&id)).await;
+            return Err(AppError::BadRequest(result.reason.clone()));
+        }
+    }
+    let effective_visibility=if assessment.as_ref().is_some_and(|result| result.status!="approved") {"private"} else {visibility};
+    let mut tx=state.pool.begin().await?;
 
     let design = sqlx::query_as::<_, Design>(
         "INSERT INTO designs (id, owner_id, category_id, source_type, title, asset_url, prompt, visibility, tags)
@@ -137,14 +142,17 @@ pub async fn create_design(
     .bind(&payload.title)
     .bind(&stored_asset)
     .bind(&payload.prompt)
-    .bind(visibility)
+    .bind(effective_visibility)
     .bind(&tags)
-    .fetch_one(&state.pool)
+    .fetch_one(&mut *tx)
     .await?;
+    if let Some(result)=&assessment { super::moderation::record(&mut tx,&id,visibility,result).await?; }
+    if effective_visibility!="private" {super::notifications::notify_owner(&mut tx,&current_user.id,"design_published",&id).await?;}
+    tx.commit().await?;
 
-    if visibility != "private" {
+    if effective_visibility != "private" {
         crate::routes::social::notify_followers_about_design(&state, &current_user.id, &design.id).await?;
     }
 
-    Ok(Json(design))
+    Ok(Json(super::moderation::PublicationResponse {design,publication_status:assessment.map(|result|result.status).unwrap_or_else(||"private".to_string())}))
 }
