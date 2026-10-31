@@ -16,6 +16,8 @@ export function Shapemaker({ className = "" }: { className?: string }) {
   const currentPlayback = useRef<Playback>("idle");
   const [reducedMotion, setReducedMotion] = useState(true);
   const [playback, setPlayback] = useState<Playback>("idle");
+  const [transparentReady, setTransparentReady] = useState(false);
+  const [alphaUnsupported, setAlphaUnsupported] = useState(false);
   const [notice, setNotice] = useState<{ message: string; error: boolean } | null>(null);
 
   const updatePlayback = useCallback((next: Playback) => {
@@ -77,6 +79,46 @@ export function Shapemaker({ className = "" }: { className?: string }) {
   }, []);
 
   useEffect(() => {
+    const player = video.current;
+    if (playback !== "playing" || transparentReady || !player) return;
+    const unsupported = () => {
+      request.current += 1;
+      setAlphaUnsupported(true);
+      updatePlayback("error");
+      player.pause();
+      setNotice({ message: "This browser cannot show the transparent animation. The clean portrait is shown instead.", error: false });
+    };
+    if (typeof player.requestVideoFrameCallback !== "function") {
+      unsupported();
+      return;
+    }
+    // Some browsers decode VP9 but discard alpha; never display an opaque replacement.
+    const callback = player.requestVideoFrameCallback(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 1;
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      if (!context) {
+        unsupported();
+        return;
+      }
+      try {
+        context.drawImage(player, 0, 0, 1, 1, 0, 0, 1, 1);
+        if (context.getImageData(0, 0, 1, 1).data[3] !== 0) {
+          unsupported();
+        } else {
+          setTransparentReady(true);
+        }
+      } catch {
+        request.current += 1;
+        updatePlayback("error");
+        player.pause();
+        setNotice({ message: "The animation's transparency could not be verified. Please retry.", error: true });
+      }
+    });
+    return () => player.cancelVideoFrameCallback(callback);
+  }, [playback, transparentReady, updatePlayback]);
+
+  useEffect(() => {
     if (reducedMotion || autoplayed.current || !scene.current) return;
     const observer = new IntersectionObserver((entries) => {
       if (entries.some((entry) => entry.isIntersecting && entry.intersectionRatio >= 0.35)) {
@@ -90,9 +132,10 @@ export function Shapemaker({ className = "" }: { className?: string }) {
     return () => observer.disconnect();
   }, [reducedMotion, play]);
 
-  const showingVideo = !reducedMotion && playback !== "idle" && playback !== "error";
+  const activityActive = !reducedMotion && playback !== "idle" && playback !== "error";
+  const showingVideo = activityActive && transparentReady;
   const playing = playback === "playing";
-  const label = reducedMotion ? "Motion off" : playback === "loading" ? "Loading activity..." : playing ? "Pause activity" : playback === "paused" ? "Resume activity" : playback === "ended" ? "Replay activity" : playback === "error" ? "Retry activity" : "Play activity";
+  const label = reducedMotion ? "Motion off" : alphaUnsupported ? "Portrait only" : playback === "loading" ? "Loading activity..." : playing ? "Pause activity" : playback === "paused" ? "Resume activity" : playback === "ended" ? "Replay activity" : playback === "error" ? "Retry activity" : "Play activity";
 
   return (
     <div
@@ -103,7 +146,7 @@ export function Shapemaker({ className = "" }: { className?: string }) {
       <div className={styles.media}>
         <Image
           src="/brand/shapemaker.png"
-          alt="Shapemaker, Dooniq's sculpted indigo Q-shaped creative companion"
+          alt="Shapemaker, Dooniq's soft velvet Q-shaped companion with warm eyes and a friendly smile"
           width={768}
           height={768}
           unoptimized
@@ -113,16 +156,17 @@ export function Shapemaker({ className = "" }: { className?: string }) {
         />
         <video
           ref={video}
-          src="/brand/shapemaker-create.mp4"
+          src="/brand/shapemaker-create.webm"
           poster="/brand/shapemaker-create-poster.png"
-          aria-label="Shapemaker inspects a blank tile, draws a sunrise and waves, and presents the finished design"
+          aria-label="Shapemaker inspects a blank tile, draws a sunrise and waves, then smiles and celebrates the finished design"
           width={768}
           height={768}
           preload="none"
           muted
           playsInline
-          loop={false}
-          hidden={!showingVideo}
+          loop
+          hidden={!activityActive}
+          data-alpha-ready={transparentReady}
           className={styles.video}
           onPause={() => {
             if (video.current?.ended || prefersReducedMotion.current) return;
@@ -143,8 +187,8 @@ export function Shapemaker({ className = "" }: { className?: string }) {
         <button
           type="button"
           className={styles.control}
-          disabled={reducedMotion || playback === "loading"}
-          aria-label={reducedMotion ? "Activity off for reduced motion" : `${label.replace(" activity", "")} Shapemaker activity`}
+          disabled={reducedMotion || alphaUnsupported || playback === "loading"}
+          aria-label={reducedMotion ? "Activity off for reduced motion" : alphaUnsupported ? "Transparent animation unavailable in this browser" : `${label.replace(" activity", "")} Shapemaker activity`}
           onClick={() => {
             autoplayed.current = true;
             if (playing) {
@@ -158,7 +202,7 @@ export function Shapemaker({ className = "" }: { className?: string }) {
           {playing ? <Pause size={14} aria-hidden="true" /> : playback === "ended" ? <RotateCcw size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
           {label}
         </button>
-        {showingVideo ? (
+        {activityActive ? (
           <button type="button" className={styles.control} aria-label="Stop activity and show Shapemaker portrait" onClick={reset}>
             <Square size={13} aria-hidden="true" /> Portrait
           </button>

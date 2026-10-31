@@ -23,8 +23,8 @@ const downloads = [
   { label: "Q mark", file: "dooniq-mark.svg", detail: "Avatar / compact layouts" },
   { label: "Wordmark", file: "dooniq-wordmark.svg", detail: "Custom lettering / no font needed" },
   { label: "App icon", file: "dooniq-icon.svg", detail: "Indigo tile / white Q" },
-  { label: "Shapemaker portrait", file: "shapemaker.png", detail: "Sculpted 3D render / 768px PNG" },
-  { label: "Create and reveal", file: "shapemaker-create.mp4", detail: "8-second Blender performance / H.264 video" },
+  { label: "Shapemaker portrait", file: "shapemaker.png", detail: "Velvet 3D companion / transparent 768px PNG" },
+  { label: "Create and celebrate", file: "shapemaker-create.webm", detail: "8-second performance / transparent VP9 WebM" },
   { label: "Editable Blender scene", file: "shapemaker.blend", detail: "Geometry, materials, lighting, and animated activity" },
   { label: "Flat mascot", file: "shapemaker.svg", detail: "Simplified SVG / print and vector uses" }
 ];
@@ -40,8 +40,8 @@ export default function BrandPage() {
               Inspire.<br />Customize.<br /><span className="text-[#5b4bff]">Own.</span>
             </h1>
             <p className="mt-6 max-w-md text-base leading-7 text-[#655f77]">
-              Meet Shapemaker. An open loop of possibility, a decisive Q-shaped tail,
-              and the confidence to make something your own.
+              Meet Shapemaker. Soft velvet, a warm smile, and the confidence to make
+              something your own. A little curiosity. A happy spark of creativity.
             </p>
             <p className="mt-3 max-w-md text-sm leading-6 text-[#655f77]">
               A creative companion, not another robot. Its form connects our simplest
@@ -51,14 +51,14 @@ export default function BrandPage() {
               Get the brand assets <ArrowDownToLine size={16} aria-hidden="true" />
             </a>
           </div>
-          <div className="rounded-[36px] border border-white bg-[#f6f3ec] p-6 shadow-[0_20px_80px_rgba(23,21,43,0.05)] sm:p-9">
+          <div className="p-6 sm:p-9">
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#655f77]">01 / Shapemaker</span>
               <DooniqLogo variant="mark" decorative className="h-7 w-7" />
             </div>
             <Shapemaker className="mx-auto max-w-[380px]" />
             <p className="mt-4 text-center text-xs leading-5 text-[#655f77]">
-              Inspect. Create. Reveal.<br />A real 3D performance. Motion follows your system preference.
+              Imagine. Create. Celebrate.<br />Real 3D, soft velvet, and no background.
             </p>
           </div>
         </section>
@@ -110,8 +110,9 @@ export default function BrandPage() {
           <h2 id="asset-downloads" className="mt-3 text-3xl font-bold tracking-tight">Your working files.</h2>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-[#655f77]">
             Import the logos and flat mascot SVG into Figma. The portrait and video are rendered
-            from the included Blender scene, with a warm studio background. Open the Blender file
-            to edit the geometry, materials, lights, and activity. The video has no audio and does not loop.
+            from the included Blender scene, with real alpha transparency and no backdrop. Open the Blender file
+            to edit the geometry, materials, lights, and activity. The activity autoplays and loops silently; pause it at any time.
+            Transparent WebM playback depends on browser support; a clean portrait remains visible when alpha is unavailable.
           </p>
           <div className="mt-7 grid gap-3 sm:grid-cols-2">
             {downloads.map(({ label, file, detail }) => (

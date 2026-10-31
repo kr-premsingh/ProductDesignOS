@@ -10,8 +10,11 @@ jest.mock("@/lib/auth", () => ({
 
 const originalMatchMedia = window.matchMedia;
 const originalIntersectionObserver = global.IntersectionObserver;
+const originalFrameRequest = HTMLVideoElement.prototype.requestVideoFrameCallback;
+const originalFrameCancel = HTMLVideoElement.prototype.cancelVideoFrameCallback;
 
 let reveal: ((ratio?: number) => void) | undefined;
+let presentFrame: VideoFrameRequestCallback | undefined;
 let playMedia: jest.SpyInstance<Promise<void>, []>;
 let pauseMedia: jest.SpyInstance<void, []>;
 let loadMedia: jest.SpyInstance<void, []>;
@@ -21,10 +24,22 @@ let media: {
   removeEventListener: jest.Mock;
 };
 const disconnect = jest.fn();
+const pixel = jest.fn();
 
 beforeEach(() => {
   reveal = undefined;
+  presentFrame = undefined;
   disconnect.mockClear();
+  pixel.mockReset().mockReturnValue({ data: new Uint8ClampedArray([0, 0, 0, 0]) });
+  jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(jest.fn().mockReturnValue({
+    drawImage: jest.fn(),
+    getImageData: pixel
+  }));
+  HTMLVideoElement.prototype.requestVideoFrameCallback = jest.fn((callback) => {
+    presentFrame = callback;
+    return 1;
+  });
+  HTMLVideoElement.prototype.cancelVideoFrameCallback = jest.fn();
   playMedia = jest.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
   pauseMedia = jest.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
   loadMedia = jest.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
@@ -65,6 +80,8 @@ afterEach(() => {
   jest.restoreAllMocks();
   window.matchMedia = originalMatchMedia;
   global.IntersectionObserver = originalIntersectionObserver;
+  HTMLVideoElement.prototype.requestVideoFrameCallback = originalFrameRequest;
+  HTMLVideoElement.prototype.cancelVideoFrameCallback = originalFrameCancel;
 });
 
 async function enterViewport(ratio = 1) {
@@ -72,6 +89,12 @@ async function enterViewport(ratio = 1) {
     if (!reveal) throw new Error("Shapemaker did not register a visibility observer.");
     reveal(ratio);
   });
+  if (presentFrame && scene().getAttribute("data-playback") === "playing") {
+    act(() => presentFrame?.(0, {
+      expectedDisplayTime: 0, width: 768, height: 768, mediaTime: 0,
+      presentationTime: 0, presentedFrames: 1
+    }));
+  }
 }
 
 function player() {
@@ -116,19 +139,19 @@ describe("Dooniq logo", () => {
 });
 
 describe("Shapemaker motion", () => {
-  it("shows a rendered portrait and defers the muted, non-looping video", () => {
+  it("shows a rendered portrait and defers the muted, looping video", () => {
     render(<Shapemaker />);
-    expect(screen.getByRole("img", { name: /Shapemaker, Dooniq's sculpted/ })).toHaveProperty("src", new URL("/brand/shapemaker.png", window.location.href).href);
-    expect(player()).toHaveAttribute("src", "/brand/shapemaker-create.mp4");
+    expect(screen.getByRole("img", { name: /Shapemaker, Dooniq's soft velvet/ })).toHaveProperty("src", new URL("/brand/shapemaker.png", window.location.href).href);
+    expect(player()).toHaveAttribute("src", "/brand/shapemaker-create.webm");
     expect(player()).toHaveAttribute("preload", "none");
     expect(player()).toHaveProperty("muted", true);
     expect(player()).toHaveProperty("playsInline", true);
-    expect(player()).toHaveProperty("loop", false);
+    expect(player()).toHaveProperty("loop", true);
     expect(scene()).toHaveAttribute("data-playback", "idle");
     expect(playMedia).not.toHaveBeenCalled();
   });
 
-  it("waits for 35% visibility, plays once, and holds the completed reveal", async () => {
+  it("starts the looping video at 35% visibility without repeated autoplay requests", async () => {
     render(<Shapemaker />);
     await enterViewport(0.2);
     expect(playMedia).not.toHaveBeenCalled();
@@ -136,10 +159,9 @@ describe("Shapemaker motion", () => {
     expect(playMedia).toHaveBeenCalledTimes(1);
     expect(scene()).toHaveAttribute("data-playback", "playing");
     expect(disconnect).toHaveBeenCalledTimes(1);
-    fireEvent.ended(player());
-    expect(scene()).toHaveAttribute("data-playback", "ended");
-    expect(screen.getByRole("button", { name: "Replay Shapemaker activity" })).toBeEnabled();
+    expect(player()).toHaveProperty("loop", true);
     await enterViewport();
+    expect(scene()).toHaveAttribute("data-playback", "playing");
     expect(playMedia).toHaveBeenCalledTimes(1);
   });
 
@@ -150,6 +172,9 @@ describe("Shapemaker motion", () => {
     fireEvent.click(screen.getByRole("button", { name: "Pause Shapemaker activity" }));
     expect(pauseMedia).toHaveBeenCalled();
     expect(scene()).toHaveAttribute("data-playback", "paused");
+    await enterViewport();
+    expect(scene()).toHaveAttribute("data-playback", "paused");
+    expect(playMedia).toHaveBeenCalledTimes(1);
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Resume Shapemaker activity" })); });
     expect(player().currentTime).toBe(3);
     expect(scene()).toHaveAttribute("data-playback", "playing");
@@ -166,7 +191,7 @@ describe("Shapemaker motion", () => {
     expect(scene()).toHaveAttribute("data-playback", "idle");
     expect(player().currentTime).toBe(0);
     expect(player()).not.toBeVisible();
-    expect(screen.getByRole("img", { name: /Shapemaker, Dooniq's sculpted/ })).toBeVisible();
+    expect(screen.getByRole("img", { name: /Shapemaker, Dooniq's soft velvet/ })).toBeVisible();
   });
 
   it("stays static when reduced motion is requested", () => {
@@ -249,5 +274,33 @@ describe("Shapemaker motion", () => {
     await enterViewport();
     fireEvent.pause(player());
     expect(scene()).toHaveAttribute("data-playback", "paused");
+  });
+
+  it("verifies decoded transparency before revealing the video", async () => {
+    render(<Shapemaker />);
+    expect(player()).toHaveAttribute("data-alpha-ready", "false");
+    await enterViewport();
+    expect(pixel).toHaveBeenCalledWith(0, 0, 1, 1);
+    expect(player()).toHaveAttribute("data-alpha-ready", "true");
+  });
+
+  it("never shows an opaque video when a browser drops its alpha channel", async () => {
+    pixel.mockReturnValue({ data: new Uint8ClampedArray([0, 0, 0, 255]) });
+    render(<Shapemaker />);
+    await enterViewport();
+    expect(scene()).toHaveAttribute("data-playback", "error");
+    expect(player()).not.toBeVisible();
+    expect(screen.getByRole("img", { name: /Shapemaker, Dooniq's soft velvet/ })).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("cannot show the transparent animation");
+    expect(screen.getByRole("button", { name: "Transparent animation unavailable in this browser" })).toBeDisabled();
+  });
+
+  it("reports a failed transparency check rather than exposing unverified media", async () => {
+    pixel.mockImplementation(() => { throw new DOMException("Canvas access failed"); });
+    render(<Shapemaker />);
+    await enterViewport();
+    expect(player()).not.toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent("transparency could not be verified");
+    expect(screen.getByRole("button", { name: "Retry Shapemaker activity" })).toBeEnabled();
   });
 });

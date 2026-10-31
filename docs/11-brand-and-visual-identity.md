@@ -11,7 +11,7 @@ letter of Dooniq and to the act of making an idea your own. The brand promise is
 
 - **Mark:** a simple Q with an open counter and a flat-ended diagonal tail. Use this, not the full mascot, for small icons.
 - **Wordmark:** custom lowercase vector lettering; no installed font is needed.
-- **Mascot:** a real sculpted Blender character with fine matte indigo material, glossy eyes, attached brows, rounded grounded feet, and small matching arms/hands. The simplified SVG is retained for print, not used as the web hero.
+- **Mascot:** a fuller, friendly Blender character with short velvet microfibers, a clean expressive face, warm hazel irises, soft brows, a gentle smile, and sturdy limbs. Keep its silhouette clearly Q-shaped, non-anatomical, positive, and family-friendly. The simplified SVG remains a print asset, not the web hero.
 - **Palette:** electric indigo `#5B4BFF`, midnight ink `#17152B`, canvas `#F6F3EC`, apricot `#FFA778`.
 - Use the announcement banner's charcoal `#1D1D1F` for the product header/footer logos, not pure black; retain the existing indigo and reversed variants elsewhere.
 - Use white or ink for one-color reproduction. Keep apricot as a supporting accent, not small text on white.
@@ -29,25 +29,31 @@ The artwork is in [`apps/web/public/brand`](../apps/web/public/brand):
 Import these SVGs into Figma; the lettering is already outlined.
 
 The web mascot uses [a rendered portrait](../apps/web/public/brand/shapemaker.png)
-and [an eight-second H.264 performance](../apps/web/public/brand/shapemaker-create.mp4).
+and [an eight-second transparent VP9 WebM performance](../apps/web/public/brand/shapemaker-create.webm).
 The [editable Blender scene](../apps/web/public/brand/shapemaker.blend) includes geometry,
 procedural material, lighting, camera, and baked animation; it needs no automatic Python execution.
-The renders have a warm studio background, not transparency. The video has no audio.
+The portrait, poster, and video all carry **real alpha transparency**. There is no floor, backdrop,
+color key, or solid CSS panel behind the character. The video has no audio.
+H.264/MP4 is not distributed because it would flatten this transparency.
 
 [`DooniqLogo`](../apps/web/src/components/dooniq-logo.tsx) references these SVGs rather than maintaining another copy of the paths.
 [`Shapemaker`](../apps/web/src/components/shapemaker.tsx) plays a deliberate activity:
 
 1. **Inspire:** lift and inspect a blank tile.
 2. **Customize:** hold the tile while a stylus draws a sunrise and two waves.
-3. **Own:** turn the completed design toward the viewer and hold the reveal.
+3. **Own:** turn the completed design toward the viewer, brighten the smile, and lift the drawing hand in a small celebratory "ta-da."
 
 The performance is 192 frames at 24fps. The pen follows the visible stroke's arc-length progress,
 and the hands remain attached to the arms and props. There is no CSS rocking or floating animation.
-The video starts once at 35% visibility and never loops automatically. Pause, resume, replay,
-and return-to-portrait controls are available on both the brand page and homepage.
+The video autoplays at 35% visibility and loops continuously using native video playback.
+Manual pause and return-to-portrait actions are respected; visibility callbacks do not restart a paused activity.
+Pause, resume, replay, and return-to-portrait controls are available on both the brand page and homepage.
 The Studio link is separate from these controls; there are no buttons nested in links.
 Reduced-motion preferences keep the neutral portrait visible and stop any pending or active playback.
 Autoplay restrictions and media errors are explained in the UI rather than silently ignored.
+Browsers differ in WebM alpha support. The component checks an actual decoded frame before revealing
+the video; if alpha is dropped or cannot be verified, it keeps the clean PNG portrait visible and
+explains the limitation. This prevents a black rectangle from appearing in unsupported browsers.
 
 After editing the master logo SVGs, run:
 
@@ -75,10 +81,15 @@ blender-launcher.exe --background --factory-startup --python-exit-code 1 --pytho
 ```
 
 For a standard installation, substitute `blender` for `blender-launcher.exe`.
+Run one mode at a time. The Store launcher may return before Blender finishes;
+wait for `status.json` to report `phase: complete` before starting the next command.
 Preview mode produces neutral, inspection, drawing, and reveal stills in the work directory.
-Render mode writes the portrait, video poster, MP4, and compressed Blender scene to the brand asset directory.
+Render mode writes the RGBA portrait, RGBA poster, alpha WebM, and compressed Blender scene to the work
+directory, then replaces the published assets only after the render finishes. The saved scene includes
+the tapered microfiber geometry, iris materials, expression animation, and all drawing/celebration poses.
 Check the work directory's `status.json` for `phase: complete`; errors are recorded in `render.log`.
-Browser playback needs no animation library, canvas, WebGL, or external image service.
+Playback uses native video, with a one-pixel canvas read only to verify alpha support. It needs no
+animation library, WebGL scene, or external image service.
 Trademark/name clearance remains a separate pre-launch step.
 
 ## Earlier product UI explorations

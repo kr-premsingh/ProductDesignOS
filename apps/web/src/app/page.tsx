@@ -347,7 +347,7 @@ export default function DooniqHome() {
               Open Studio <ArrowRight size={16} />
             </span>
           </Link>
-          <Shapemaker className="mx-auto max-w-[280px] lg:max-w-[320px]" />
+          <Shapemaker className="mx-auto max-w-[280px] text-white/80 lg:max-w-[320px]" />
         </div>
       </section>
 
