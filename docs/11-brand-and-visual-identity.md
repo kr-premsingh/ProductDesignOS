@@ -1,11 +1,15 @@
 # Brand & Visual Identity
 
-## Dooniq: Shapemaker
+## Dooniq: Qubi
 
-The selected Dooniq identity is **Shapemaker**: a confident, sculpted indigo Q-shaped companion.
+The selected Dooniq mascot is **Qubi** (pronounced **KYOO-bee**): a confident, sculpted indigo Q-shaped companion.
 Its open counter expresses possibility; its decisive tail connects the character to the final
 letter of Dooniq and to the act of making an idea your own. The brand promise is
 **Inspire. Customize. Own.** This is a design interpretation, not an invented origin of the name.
+
+Use **"Qubi - your creative companion"** for the character and **"Ask Qubi"** for the planned
+AI chat assistant. The assistant is a future role, not a feature shipped by this identity update.
+Dooniq remains the platform name.
 
 ### Identity system
 
@@ -25,7 +29,7 @@ Preview the system, test playback/reduced motion, and download assets at **`/bra
 The artwork is in [`apps/web/public/brand`](../apps/web/public/brand):
 [Q mark](../apps/web/public/brand/dooniq-mark.svg),
 [wordmark](../apps/web/public/brand/dooniq-wordmark.svg), and
-[flat Shapemaker](../apps/web/public/brand/shapemaker.svg).
+[flat Qubi mascot](../apps/web/public/brand/shapemaker.svg).
 Import these SVGs into Figma; the lettering is already outlined.
 
 The web mascot uses [a rendered portrait](../apps/web/public/brand/shapemaker.png)
@@ -35,9 +39,13 @@ procedural material, lighting, camera, and baked animation; it needs no automati
 The portrait, poster, and video all carry **real alpha transparency**. There is no floor, backdrop,
 color key, or solid CSS panel behind the character. The video has no audio.
 H.264/MP4 is not distributed because it would flatten this transparency.
+Existing `shapemaker` asset URLs, component filenames, and build-script paths remain stable for
+compatibility. All public-facing copy, accessibility labels, artwork titles, and download filenames use Qubi.
+The [Instagram post pack](../apps/web/public/brand/qubi-instagram-posts.zip) contains the three
+approved campaign designs with Qubi naming and ready-to-use captions.
 
 [`DooniqLogo`](../apps/web/src/components/dooniq-logo.tsx) references these SVGs rather than maintaining another copy of the paths.
-[`Shapemaker`](../apps/web/src/components/shapemaker.tsx) plays a deliberate activity:
+The [mascot component](../apps/web/src/components/shapemaker.tsx) plays a deliberate activity:
 
 1. **Inspire:** lift and inspect a blank tile.
 2. **Customize:** hold the tile while a stylus draws a sunrise and two waves.
@@ -75,7 +83,7 @@ For the Microsoft Store installation, use the registered `blender-launcher.exe` 
 
 ```powershell
 $builder = (Resolve-Path .\scripts\build-shapemaker.py).Path
-$work = Join-Path $env:TEMP "dooniq-shapemaker-render"
+$work = Join-Path $env:TEMP "dooniq-qubi-render"
 blender-launcher.exe --background --factory-startup --python-exit-code 1 --python $builder -- --mode preview --work-dir $work
 blender-launcher.exe --background --factory-startup --python-exit-code 1 --python $builder -- --mode render --work-dir $work
 ```

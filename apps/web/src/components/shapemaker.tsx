@@ -50,7 +50,7 @@ export function Shapemaker({ className = "" }: { className?: string }) {
       if (id !== request.current) return;
       if (error instanceof Error && error.name === "NotAllowedError") {
         updatePlayback("idle");
-        setNotice({ message: "Autoplay was blocked. Press Play to watch Shapemaker create.", error: false });
+        setNotice({ message: "Autoplay was blocked. Press Play to watch Qubi create.", error: false });
       } else {
         updatePlayback("error");
         setNotice({ message: "The activity could not play. Please retry or download the video from the brand page.", error: true });
@@ -146,7 +146,7 @@ export function Shapemaker({ className = "" }: { className?: string }) {
       <div className={styles.media}>
         <Image
           src="/brand/shapemaker.png"
-          alt="Shapemaker, Dooniq's soft velvet Q-shaped companion with warm eyes and a friendly smile"
+          alt="Qubi, Dooniq's soft velvet Q-shaped companion with warm eyes and a friendly smile"
           width={768}
           height={768}
           unoptimized
@@ -158,7 +158,7 @@ export function Shapemaker({ className = "" }: { className?: string }) {
           ref={video}
           src="/brand/shapemaker-create.webm"
           poster="/brand/shapemaker-create-poster.png"
-          aria-label="Shapemaker inspects a blank tile, draws a sunrise and waves, then smiles and celebrates the finished design"
+          aria-label="Qubi inspects a blank tile, draws a sunrise and waves, then smiles and celebrates the finished design"
           width={768}
           height={768}
           preload="none"
@@ -188,7 +188,7 @@ export function Shapemaker({ className = "" }: { className?: string }) {
           type="button"
           className={styles.control}
           disabled={reducedMotion || alphaUnsupported || playback === "loading"}
-          aria-label={reducedMotion ? "Activity off for reduced motion" : alphaUnsupported ? "Transparent animation unavailable in this browser" : `${label.replace(" activity", "")} Shapemaker activity`}
+          aria-label={reducedMotion ? "Activity off for reduced motion" : alphaUnsupported ? "Transparent animation unavailable in this browser" : `${label.replace(" activity", "")} Qubi activity`}
           onClick={() => {
             autoplayed.current = true;
             if (playing) {
@@ -203,7 +203,7 @@ export function Shapemaker({ className = "" }: { className?: string }) {
           {label}
         </button>
         {activityActive ? (
-          <button type="button" className={styles.control} aria-label="Stop activity and show Shapemaker portrait" onClick={reset}>
+          <button type="button" className={styles.control} aria-label="Stop activity and show Qubi portrait" onClick={reset}>
             <Square size={13} aria-hidden="true" /> Portrait
           </button>
         ) : <span className={styles.duration}>8 sec</span>}

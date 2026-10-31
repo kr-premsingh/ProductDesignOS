@@ -5,8 +5,8 @@ import { DooniqLogo } from "@/components/dooniq-logo";
 import { Shapemaker } from "@/components/shapemaker";
 
 export const metadata: Metadata = {
-  title: "Dooniq Brand | Meet Shapemaker",
-  description: "Inspire. Customize. Own. Meet Shapemaker and explore Dooniq's editable logo and mascot assets."
+  title: "Dooniq Brand | Meet Qubi",
+  description: "Inspire. Customize. Own. Meet Qubi, Dooniq's creative companion, and explore our logo, mascot, and social assets."
 };
 
 const palette = [
@@ -23,10 +23,11 @@ const downloads = [
   { label: "Q mark", file: "dooniq-mark.svg", detail: "Avatar / compact layouts" },
   { label: "Wordmark", file: "dooniq-wordmark.svg", detail: "Custom lettering / no font needed" },
   { label: "App icon", file: "dooniq-icon.svg", detail: "Indigo tile / white Q" },
-  { label: "Shapemaker portrait", file: "shapemaker.png", detail: "Velvet 3D companion / transparent 768px PNG" },
-  { label: "Create and celebrate", file: "shapemaker-create.webm", detail: "8-second performance / transparent VP9 WebM" },
-  { label: "Editable Blender scene", file: "shapemaker.blend", detail: "Geometry, materials, lighting, and animated activity" },
-  { label: "Flat mascot", file: "shapemaker.svg", detail: "Simplified SVG / print and vector uses" }
+  { label: "Qubi portrait", file: "shapemaker.png", detail: "Velvet 3D companion / transparent 768px PNG" },
+  { label: "Qubi: create and celebrate", file: "shapemaker-create.webm", detail: "8-second performance / transparent VP9 WebM" },
+  { label: "Editable Qubi Blender scene", file: "shapemaker.blend", detail: "Geometry, materials, lighting, and animated activity" },
+  { label: "Flat Qubi mascot", file: "shapemaker.svg", detail: "Simplified SVG / print and vector uses" },
+  { label: "Qubi Instagram post pack", file: "qubi-instagram-posts.zip", detail: "3 coordinated posts / ready-to-use captions included" }
 ];
 
 export default function BrandPage() {
@@ -40,11 +41,11 @@ export default function BrandPage() {
               Inspire.<br />Customize.<br /><span className="text-[#5b4bff]">Own.</span>
             </h1>
             <p className="mt-6 max-w-md text-base leading-7 text-[#655f77]">
-              Meet Shapemaker. Soft velvet, a warm smile, and the confidence to make
+              Meet Qubi. Soft velvet, a warm smile, and the confidence to make
               something your own. A little curiosity. A happy spark of creativity.
             </p>
             <p className="mt-3 max-w-md text-sm leading-6 text-[#655f77]">
-              A creative companion, not another robot. Its form connects our simplest
+              Qubi (KYOO-bee) is your creative companion. Its form connects our simplest
               mark to a character with a little curiosity and a lot of possibility.
             </p>
             <a href="#downloads" className="mt-7 inline-flex min-h-11 items-center gap-2 rounded-full bg-[#5b4bff] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#4534db] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#5b4bff]">
@@ -53,7 +54,7 @@ export default function BrandPage() {
           </div>
           <div className="p-6 sm:p-9">
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#655f77]">01 / Shapemaker</span>
+              <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#655f77]">01 / Qubi</span>
               <DooniqLogo variant="mark" decorative className="h-7 w-7" />
             </div>
             <Shapemaker className="mx-auto max-w-[380px]" />
@@ -116,7 +117,7 @@ export default function BrandPage() {
           </p>
           <div className="mt-7 grid gap-3 sm:grid-cols-2">
             {downloads.map(({ label, file, detail }) => (
-              <a key={file} href={`/brand/${file}`} download={file} className="flex min-h-20 items-center justify-between gap-4 rounded-2xl border border-[#17152b]/10 bg-white px-5 py-4 transition hover:border-[#5b4bff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5b4bff]">
+              <a key={file} href={`/brand/${file}`} download={file.replace(/^shapemaker/, "qubi")} className="flex min-h-20 items-center justify-between gap-4 rounded-2xl border border-[#17152b]/10 bg-white px-5 py-4 transition hover:border-[#5b4bff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5b4bff]">
                 <span><span className="block text-sm font-semibold">{label}</span><span className="mt-1 block text-xs text-[#655f77]">{detail}</span></span>
                 <ArrowDownToLine size={17} className="shrink-0 text-[#5b4bff]" aria-hidden="true" />
               </a>

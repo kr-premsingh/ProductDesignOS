@@ -7,7 +7,7 @@ jest.mock("@/components/feed-card", () => ({
 
 jest.mock("@/components/shapemaker", () => ({
   Shapemaker: () => (
-    <div data-testid="shapemaker"><button type="button">Play Shapemaker activity</button></div>
+    <div data-testid="shapemaker"><button type="button">Play Qubi activity</button></div>
   )
 }));
 
@@ -46,7 +46,7 @@ describe("home page", () => {
     const mascot = screen.getByTestId("shapemaker");
     expect(banner).toHaveAttribute("href", "/studio");
     expect(banner).not.toContainElement(mascot);
-    expect(screen.getByRole("button", { name: "Play Shapemaker activity" }).closest("a")).toBeNull();
+    expect(screen.getByRole("button", { name: "Play Qubi activity" }).closest("a")).toBeNull();
     expect(screen.getByText("Inspire. Customize. Own.")).toBeInTheDocument();
   });
 });

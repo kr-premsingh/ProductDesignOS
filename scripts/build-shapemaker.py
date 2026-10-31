@@ -1,4 +1,4 @@
-"""Build and render Dooniq's Shapemaker in an isolated Blender background process."""
+"""Build and render Qubi, Dooniq's creative companion, in an isolated Blender background process."""
 
 import argparse
 import json
@@ -166,7 +166,7 @@ def ring(surface: bpy.types.Material) -> bpy.types.Object:
     mesh = bpy.data.meshes.new("Rounded annular body mesh")
     mesh.from_pydata(vertices, [], faces)
     mesh.update()
-    obj = bpy.data.objects.new("Shapemaker / sculpted Q body", mesh)
+    obj = bpy.data.objects.new("Qubi / sculpted Q body", mesh)
     bpy.context.collection.objects.link(obj)
     return assign(obj, surface)
 
@@ -197,7 +197,7 @@ def velvet(surface: bpy.types.Material) -> bpy.types.Object:
         ), (0.8, 0.55, 0.06)):
             point.co = (*position, 1)
             point.radius = radius
-    obj = bpy.data.objects.new("Shapemaker / short velvet coat", data)
+    obj = bpy.data.objects.new("Qubi / short velvet coat", data)
     bpy.context.collection.objects.link(obj)
     return assign(obj, surface)
 
@@ -284,7 +284,8 @@ def build_scene() -> bpy.types.Scene:
         raise RuntimeError("Run this builder with --background --factory-startup, not inside an open Blender project.")
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
-    scene.name = "Dooniq / Inspire Customize Own"
+    scene.name = "Dooniq / Qubi / Inspire Customize Own"
+    scene["mascot_name"] = "Qubi"
     scene["brand_promise"] = "Inspire. Customize. Own."
     scene["performance"] = "Inspect, draw, smile at the result, then present the design with a delighted ta-da."
     scene["surface"] = "Short velvet microfibers with a clean expressive face."
@@ -335,7 +336,7 @@ def build_scene() -> bpy.types.Scene:
     ring(body)
     coat = velvet(fibers)
     scene["velvet_strands"] = len(coat.data.splines)
-    tail = box("Shapemaker / integrated Q tail", (0.50, 0.50, 0.84), body, 0.12)
+    tail = box("Qubi / integrated Q tail", (0.50, 0.50, 0.84), body, 0.12)
     tail.location = (0.68, -0.17, 0.74)
     tail.rotation_euler[1] = math.radians(-48)
     for side, x in (("left", -0.43), ("right", 0.43)):

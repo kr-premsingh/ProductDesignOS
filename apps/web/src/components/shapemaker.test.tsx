@@ -86,7 +86,7 @@ afterEach(() => {
 
 async function enterViewport(ratio = 1) {
   await act(async () => {
-    if (!reveal) throw new Error("Shapemaker did not register a visibility observer.");
+    if (!reveal) throw new Error("Qubi did not register a visibility observer.");
     reveal(ratio);
   });
   if (presentFrame && scene().getAttribute("data-playback") === "playing") {
@@ -98,14 +98,14 @@ async function enterViewport(ratio = 1) {
 }
 
 function player() {
-  const element = screen.getByLabelText(/Shapemaker inspects a blank tile/);
-  if (!(element instanceof HTMLVideoElement)) throw new Error("Missing Shapemaker video.");
+  const element = screen.getByLabelText(/Qubi inspects a blank tile/);
+  if (!(element instanceof HTMLVideoElement)) throw new Error("Missing Qubi video.");
   return element;
 }
 
 function scene() {
   const element = player().closest("[data-playback]");
-  if (!element) throw new Error("Missing Shapemaker scene.");
+  if (!element) throw new Error("Missing Qubi scene.");
   return element;
 }
 
@@ -138,10 +138,10 @@ describe("Dooniq logo", () => {
   });
 });
 
-describe("Shapemaker motion", () => {
+describe("Qubi motion", () => {
   it("shows a rendered portrait and defers the muted, looping video", () => {
     render(<Shapemaker />);
-    expect(screen.getByRole("img", { name: /Shapemaker, Dooniq's soft velvet/ })).toHaveProperty("src", new URL("/brand/shapemaker.png", window.location.href).href);
+    expect(screen.getByRole("img", { name: /Qubi, Dooniq's soft velvet/ })).toHaveProperty("src", new URL("/brand/shapemaker.png", window.location.href).href);
     expect(player()).toHaveAttribute("src", "/brand/shapemaker-create.webm");
     expect(player()).toHaveAttribute("preload", "none");
     expect(player()).toHaveProperty("muted", true);
@@ -169,17 +169,17 @@ describe("Shapemaker motion", () => {
     render(<Shapemaker />);
     await enterViewport();
     player().currentTime = 3;
-    fireEvent.click(screen.getByRole("button", { name: "Pause Shapemaker activity" }));
+    fireEvent.click(screen.getByRole("button", { name: "Pause Qubi activity" }));
     expect(pauseMedia).toHaveBeenCalled();
     expect(scene()).toHaveAttribute("data-playback", "paused");
     await enterViewport();
     expect(scene()).toHaveAttribute("data-playback", "paused");
     expect(playMedia).toHaveBeenCalledTimes(1);
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Resume Shapemaker activity" })); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Resume Qubi activity" })); });
     expect(player().currentTime).toBe(3);
     expect(scene()).toHaveAttribute("data-playback", "playing");
     fireEvent.ended(player());
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Replay Shapemaker activity" })); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Replay Qubi activity" })); });
     expect(player().currentTime).toBe(0);
   });
 
@@ -187,11 +187,11 @@ describe("Shapemaker motion", () => {
     render(<Shapemaker />);
     await enterViewport();
     player().currentTime = 4;
-    fireEvent.click(screen.getByRole("button", { name: "Stop activity and show Shapemaker portrait" }));
+    fireEvent.click(screen.getByRole("button", { name: "Stop activity and show Qubi portrait" }));
     expect(scene()).toHaveAttribute("data-playback", "idle");
     expect(player().currentTime).toBe(0);
     expect(player()).not.toBeVisible();
-    expect(screen.getByRole("img", { name: /Shapemaker, Dooniq's soft velvet/ })).toBeVisible();
+    expect(screen.getByRole("img", { name: /Qubi, Dooniq's soft velvet/ })).toBeVisible();
   });
 
   it("stays static when reduced motion is requested", () => {
@@ -234,7 +234,7 @@ describe("Shapemaker motion", () => {
 
   it("does not restart a manually started activity when a visibility callback arrives", async () => {
     render(<Shapemaker />);
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Play Shapemaker activity" })); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Play Qubi activity" })); });
     await enterViewport();
     expect(playMedia).toHaveBeenCalledTimes(1);
   });
@@ -245,7 +245,7 @@ describe("Shapemaker motion", () => {
     await enterViewport();
     expect(scene()).toHaveAttribute("data-playback", "error");
     expect(screen.getByRole("alert")).toHaveTextContent("The activity could not play");
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Retry Shapemaker activity" })); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Retry Qubi activity" })); });
     expect(loadMedia).toHaveBeenCalledTimes(1);
     expect(scene()).toHaveAttribute("data-playback", "playing");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
@@ -257,7 +257,7 @@ describe("Shapemaker motion", () => {
     await enterViewport();
     expect(scene()).toHaveAttribute("data-playback", "idle");
     expect(screen.getByRole("status")).toHaveTextContent("Autoplay was blocked");
-    expect(screen.getByRole("button", { name: "Play Shapemaker activity" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Play Qubi activity" })).toBeEnabled();
   });
 
   it("surfaces media loading errors and stops the player", async () => {
@@ -290,7 +290,7 @@ describe("Shapemaker motion", () => {
     await enterViewport();
     expect(scene()).toHaveAttribute("data-playback", "error");
     expect(player()).not.toBeVisible();
-    expect(screen.getByRole("img", { name: /Shapemaker, Dooniq's soft velvet/ })).toBeVisible();
+    expect(screen.getByRole("img", { name: /Qubi, Dooniq's soft velvet/ })).toBeVisible();
     expect(screen.getByRole("status")).toHaveTextContent("cannot show the transparent animation");
     expect(screen.getByRole("button", { name: "Transparent animation unavailable in this browser" })).toBeDisabled();
   });
@@ -301,6 +301,6 @@ describe("Shapemaker motion", () => {
     await enterViewport();
     expect(player()).not.toBeVisible();
     expect(screen.getByRole("alert")).toHaveTextContent("transparency could not be verified");
-    expect(screen.getByRole("button", { name: "Retry Shapemaker activity" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Retry Qubi activity" })).toBeEnabled();
   });
 });
