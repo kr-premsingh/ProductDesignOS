@@ -1,5 +1,5 @@
 use axum::{
-    extract::{Query, State},
+    extract::{Path, Query, State},
     Json,
 };
 use serde::Deserialize;
@@ -18,6 +18,21 @@ pub async fn list_categories(State(state): State<AppState>) -> Result<Json<Vec<C
     .fetch_all(&state.pool)
     .await?;
     Ok(Json(categories))
+}
+
+pub(crate) const DESIGN_VISIBILITY_SQL: &str = "d.visibility = 'public' OR d.owner_id = $2
+            OR EXISTS(SELECT 1 FROM purchases p WHERE p.design_id = d.id AND p.buyer_id = $2)
+            OR (d.visibility = 'followers' AND EXISTS(
+                SELECT 1 FROM follows f WHERE f.followed_id = d.owner_id AND f.follower_id = $2))";
+
+pub(crate) async fn visible_design(state: &AppState, id: &str, user_id: Option<&str>) -> Result<Design, AppError> {
+    let query = format!("SELECT d.id, d.owner_id, d.category_id, d.source_type, d.title, d.asset_url, d.prompt, d.visibility, d.tags, d.created_at
+         FROM designs d WHERE d.id = $1 AND ({DESIGN_VISIBILITY_SQL})");
+    sqlx::query_as::<_, Design>(&query).bind(id).bind(user_id).fetch_optional(&state.pool).await?.ok_or(AppError::NotFound)
+}
+
+pub async fn get_design(State(state): State<AppState>, Path(id): Path<String>, user: Option<CurrentUser>) -> Result<Json<Design>, AppError> {
+    Ok(Json(visible_design(&state, &id, user.as_ref().map(|user| user.id.as_str())).await?))
 }
 
 #[derive(Deserialize)]
@@ -105,6 +120,12 @@ pub async fn create_design(
         .map(|tag| tag.chars().take(40).collect())
         .collect();
 
+    let stored_asset = if valid_data_image {
+        crate::routes::assets::store_upload(&state, &id, asset_url).await?
+    } else {
+        asset_url.to_string()
+    };
+
     let design = sqlx::query_as::<_, Design>(
         "INSERT INTO designs (id, owner_id, category_id, source_type, title, asset_url, prompt, visibility, tags)
          VALUES ($1, $2, $3, 'upload', $4, $5, $6, $7, $8)
@@ -114,7 +135,7 @@ pub async fn create_design(
     .bind(&current_user.id)
     .bind(&category_id)
     .bind(&payload.title)
-    .bind(asset_url)
+    .bind(&stored_asset)
     .bind(&payload.prompt)
     .bind(visibility)
     .bind(&tags)

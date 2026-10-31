@@ -8,7 +8,6 @@ import { SwipeDeck, readTaste, hydrateTaste } from "@/components/swipe-deck";
 import { SuggestedPeople } from "@/components/suggested-people";
 import AuthModal from "@/components/auth-modal";
 import { useAuth } from "@/lib/auth";
-import { categories as fallbackCategories, inspireTiles as fallbackTiles } from "@/lib/mock-data";
 import { fetchCategories, fetchDesigns, toTile, type Tile } from "@/lib/catalog";
 
 export default function ExplorePage() {
@@ -22,8 +21,12 @@ export default function ExplorePage() {
 function ExplorePageInner() {
   const initialCategory = useSearchParams().get("category") || "All";
   const { user, token } = useAuth();
-  const [categories, setCategories] = useState(fallbackCategories);
-  const [tiles, setTiles] = useState<Tile[]>(fallbackTiles);
+  const [categories, setCategories] = useState<string[]>([]);
+  const [tiles, setTiles] = useState<Tile[]>([]);
+  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [catalogRetry, setCatalogRetry] = useState(0);
+  const [followingError, setFollowingError] = useState<string | null>(null);
   const [followingTiles, setFollowingTiles] = useState<Tile[]>([]);
   const [followingLoading, setFollowingLoading] = useState(false);
   const [feedMode, setFeedMode] = useState<"public" | "following">("public");
@@ -33,21 +36,27 @@ function ExplorePageInner() {
   const [tasteVersion, setTasteVersion] = useState(0);
 
   useEffect(() => {
+    let active = true;
+    setCatalogLoading(true);
+    setCatalogError(null);
     const coreApiUrl = process.env.NEXT_PUBLIC_CORE_API_URL || "/core-api";
     Promise.all([fetchCategories(coreApiUrl), fetchDesigns(coreApiUrl, { limit: 100 })])
       .then(([apiCategories, apiDesigns]) => {
-        if (apiCategories.length && apiDesigns.length) {
+        if (active) {
           setCategories(apiCategories.map((category) => category.name));
           setTiles(apiDesigns.map((design) => toTile(design, apiCategories)));
         }
       })
-      .catch(() => {});
-  }, []);
+      .catch(() => { if (active) { setTiles([]); setCatalogError("Could not load designs."); } })
+      .finally(() => { if (active) setCatalogLoading(false); });
+    return () => { active = false; };
+  }, [catalogRetry]);
 
   useEffect(() => {
     if (feedMode !== "following" || !token) return;
     let active = true;
     setFollowingLoading(true);
+    setFollowingError(null);
     const coreApiUrl = process.env.NEXT_PUBLIC_CORE_API_URL || "/core-api";
     Promise.all([
       fetchCategories(coreApiUrl),
@@ -61,7 +70,7 @@ function ExplorePageInner() {
         if (active) setFollowingTiles(designs.map((design: Parameters<typeof toTile>[0]) => toTile(design, apiCategories)));
       })
       .catch(() => {
-        if (active) setFollowingTiles([]);
+        if (active) { setFollowingTiles([]); setFollowingError("Could not load your following feed."); }
       })
       .finally(() => {
         if (active) setFollowingLoading(false);
@@ -69,7 +78,7 @@ function ExplorePageInner() {
     return () => {
       active = false;
     };
-  }, [feedMode, token]);
+  }, [feedMode, token, catalogRetry]);
 
   // Re-rank Discover whenever a swipe verdict is recorded.
   useEffect(() => {
@@ -110,6 +119,9 @@ function ExplorePageInner() {
 
       <SwipeDeck tiles={tiles} />
 
+      {catalogLoading && feedMode === "public" ? <p role="status" className="py-6 text-center text-sm text-black/50">Loading designs...</p> : null}
+      {(feedMode === "public" ? catalogError : followingError) ? <div role="alert" className="flex items-center justify-center gap-3 py-6 text-sm"><p>{feedMode === "public" ? catalogError : followingError}</p><button onClick={() => setCatalogRetry((value) => value + 1)} className="font-semibold underline">Retry</button></div> : null}
+
       <SuggestedPeople />
 
       <div className="mb-4 mt-8 flex flex-wrap items-center justify-between gap-3">
@@ -124,7 +136,7 @@ function ExplorePageInner() {
       </div>
       {followingLoading && feedMode === "following" ? <p className="py-16 text-center text-sm text-black/45">Loading your feed…</p> : null}
       {!followingLoading ? <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">{visibleTiles.map((tile) => <FeedCard key={tile.id} tile={tile} />)}</div> : null}
-      {!followingLoading && !visibleTiles.length ? <p className="py-16 text-center text-sm text-black/50">{feedMode === "following" ? "Follow creators to see their public and follower-only designs here." : "Nothing matched that. Try a different search or category."}</p> : null}
+      {!followingLoading && !catalogLoading && !(feedMode === "public" ? catalogError : followingError) && !visibleTiles.length ? <p className="py-16 text-center text-sm text-black/50">{feedMode === "following" ? "Follow creators to see their public and follower-only designs here." : "Nothing matched that. Try a different search or category."}</p> : null}
       <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} />
     </main>
   );

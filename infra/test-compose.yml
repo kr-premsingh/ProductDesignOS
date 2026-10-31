@@ -1,0 +1,45 @@
+services:
+  image-mock:
+    image: node:20-alpine
+    command: ["node", "/fixture.mjs"]
+    volumes:
+      - ../scripts/fixtures/image-server.mjs:/fixture.mjs:ro
+    ports:
+      - "127.0.0.1:14101:1234"
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: pdos
+      POSTGRES_PASSWORD: launch-test-only
+      POSTGRES_DB: dooniq_launch_test
+    volumes:
+      - launch_test_data:/var/lib/postgresql/data
+      - ../services/core-api/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pdos -d dooniq_launch_test"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+  core-api:
+    image: dooniq-launch-check-api
+    build:
+      context: ../services/core-api
+    environment:
+      DATABASE_URL: postgres://pdos:launch-test-only@postgres:5432/dooniq_launch_test
+      JWT_SECRET: isolated-launch-test-secret
+      APP_PUBLIC_URL: ${PDOS_TEST_APP_PUBLIC_URL:-http://localhost:14100}
+      AI_PROVIDER: ${PDOS_TEST_AI_PROVIDER:-local}
+      ALLOW_DEMO_AI: ${PDOS_TEST_ALLOW_DEMO_AI:-true}
+      LOCAL_IMAGE_API_URL: http://image-mock:1234
+      ADMIN_EMAILS: ${PDOS_TEST_ADMIN_EMAIL:-unverified-admin@test.dev}
+      ASSET_DIR: /app/data/assets
+    ports:
+      - "127.0.0.1:14100:4100"
+    volumes:
+      - launch_asset_data:/app/data/assets
+    depends_on:
+      postgres:
+        condition: service_healthy
+volumes:
+  launch_test_data:
+  launch_asset_data:

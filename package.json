@@ -7,6 +7,7 @@
     "packages/ui"
   ],
   "scripts": {
+    "brand:export": "node scripts/export-dooniq-brand.mjs",
     "dev": "npm run dev --workspace apps/web",
     "dev:web": "npm run dev --workspace apps/web",
     "test:docker": "bash scripts/test-stack.sh",

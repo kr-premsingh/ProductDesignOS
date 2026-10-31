@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Instagram, Linkedin, Twitter } from "lucide-react";
-import { Logomark } from "@/components/logo";
+import { DooniqLogo } from "@/components/dooniq-logo";
 
 const exploreLinks = [
   { label: "Explore", href: "/explore" },
@@ -11,6 +11,7 @@ const exploreLinks = [
 
 const companyLinks = [
   { label: "About", href: "/about" },
+  { label: "Brand assets", href: "/brand" },
   { label: "Become a provider", href: "/provider/onboard" },
   { label: "Company", href: "/company" }
 ];
@@ -32,14 +33,11 @@ export function SiteFooter() {
       <div className="w-full px-4 py-12 sm:px-6 sm:py-16 lg:px-10 2xl:px-16">
         <div className="grid gap-10 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
           <div>
-            <Link href="/" className="flex items-center gap-2 text-sm font-semibold">
-              <span className="grid h-10 w-10 place-items-center rounded-2xl border border-black/[0.08] bg-white shadow-sm">
-                <Logomark size={18} />
-              </span>
-              Dooniq
+            <Link href="/" aria-label="Dooniq home" className="inline-flex items-center py-1">
+              <DooniqLogo decorative className="h-8 w-[152px] text-[#1d1d1f]" />
             </Link>
             <p className="mt-4 max-w-xs text-sm leading-6 text-black/50">
-              The inspiration marketplace. See it, remix it, make it yours.
+              Inspire. Customize. Own. Make inspiration uniquely yours.
             </p>
             <div className="mt-5 flex gap-2">
               {socials.map(({ label, href, icon: Icon }) => (

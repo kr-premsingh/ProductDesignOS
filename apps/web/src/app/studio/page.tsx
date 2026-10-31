@@ -25,7 +25,6 @@ import {
 import { useAuth } from "@/lib/auth";
 import AuthModal from "@/components/auth-modal";
 import { fetchCategories, fetchDesigns, toTile, type ApiCategory, type Tile } from "@/lib/catalog";
-import { inspireTiles as fallbackTiles } from "@/lib/mock-data";
 
 type VariantCard = {
   design_id: string;
@@ -124,6 +123,8 @@ function StudioPageInner() {
   const [styles, setStyles] = useState<string[]>([]);
   const [variants, setVariants] = useState<VariantCard[]>([]);
   const [status, setStatus] = useState<JobStatus>("idle");
+  const [aiAvailable, setAiAvailable] = useState<boolean | null>(null);
+  const [verificationRequired, setVerificationRequired] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [history, setHistory] = useState<Session[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -137,8 +138,23 @@ function StudioPageInner() {
   const [pickerError, setPickerError] = useState<string | null>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
   const uploadInputRef = useRef<HTMLInputElement>(null);
+  const pollingRef = useRef<AbortController | null>(null);
 
   const hasSource = Boolean(sourceTile || sourceImage);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const coreApiUrl = process.env.NEXT_PUBLIC_CORE_API_URL || "/core-api";
+    fetch(`${coreApiUrl}/ai/status`, { signal: controller.signal, cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Studio availability could not be checked");
+        const availability = await response.json();
+        setAiAvailable(Boolean(availability.enabled));
+        setVerificationRequired(availability.requires_verified_account !== false);
+      })
+      .catch((error) => { if (error.name !== "AbortError") setAiAvailable(false); });
+    return () => { controller.abort(); pollingRef.current?.abort(); };
+  }, []);
 
   useEffect(() => {
     const localHistory = loadHistory();
@@ -192,12 +208,6 @@ function StudioPageInner() {
 
   useEffect(() => {
     if (!sourceDesignId) return;
-    const fallback = fallbackTiles.find((t) => t.id === sourceDesignId);
-    if (fallback) {
-      setSourceTile(fallback);
-      setSourceImage(fallback.image);
-      return;
-    }
     const coreApiUrl = process.env.NEXT_PUBLIC_CORE_API_URL || "/core-api";
     Promise.all([fetchCategories(coreApiUrl), fetchDesigns(coreApiUrl, { limit: 100 })])
       .then(([apiCategories, apiDesigns]) => {
@@ -216,13 +226,14 @@ function StudioPageInner() {
     fetchDesigns(coreApiUrl, { limit: 60 })
       .then(async (apiDesigns) => {
         if (!apiDesigns.length) {
-          setPickerTiles(fallbackTiles);
+          setPickerTiles([]);
+          setPickerError("No published designs are available yet.");
           return;
         }
         const apiCategories = await fetchCategories(coreApiUrl).catch(() => []);
         setPickerTiles(apiDesigns.map((d) => toTile(d, apiCategories)));
       })
-      .catch(() => setPickerTiles(fallbackTiles));
+      .catch(() => { setPickerTiles([]); setPickerError("Could not load designs. Close and reopen the picker to retry."); });
   }, [sourcePickerOpen]);
 
   function pickSourceTile(tile: Tile) {
@@ -296,9 +307,45 @@ function StudioPageInner() {
     return parts.filter(Boolean).join(". ");
   }
 
+  async function waitForJob(jobId: string): Promise<VariantCard[]> {
+    pollingRef.current?.abort();
+    const controller = new AbortController();
+    pollingRef.current = controller;
+    const deadline = Date.now() + 15 * 60_000;
+    const coreApiUrl = process.env.NEXT_PUBLIC_CORE_API_URL || "/core-api";
+    while (Date.now() < deadline) {
+      const response = await fetch(`${coreApiUrl}/ai/jobs/${encodeURIComponent(jobId)}`, {
+        headers: { Authorization: `Bearer ${token}` }, cache: "no-store", signal: controller.signal
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data?.error || "Could not check generation status");
+      if (data.status === "failed") throw new Error(data.error || "Generation failed. Credits refunded.");
+      if (data.status === "complete") {
+        if (!Array.isArray(data.variants) || data.variants.length !== 3) throw new Error("Generation returned incomplete results");
+        return data.variants;
+      }
+      await new Promise((resolve) => window.setTimeout(resolve, 2_000));
+      if (controller.signal.aborted) throw new DOMException("Polling canceled", "AbortError");
+    }
+    throw new Error("Generation is still running. Open this session from History to check again.");
+  }
+
   async function generate() {
     if (!token) {
       setAuthOpen(true);
+      return;
+    }
+    if (!aiAvailable) {
+      setError("Studio is currently unavailable. No credits were charged.");
+      return;
+    }
+    if (verificationRequired && !user?.verified) {
+      setError("Sign in with Google to verify your account before generating. No credits were charged.");
+      setAuthOpen(true);
+      return;
+    }
+    if (sourceImage && !sourceTile) {
+      setError("Reference-image generation is temporarily unavailable. No credits were charged.");
       return;
     }
     if (!prompt.trim() && !hasSource) {
@@ -322,21 +369,23 @@ function StudioPageInner() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || "Generation failed");
-      const nextVariants: VariantCard[] = data.variants || [];
-      setVariants(nextVariants);
-      setStatus("complete");
       const session: Session = {
         id: data.job_id,
         jobId: data.job_id,
         prompt: prompt.trim(),
         categorySlug,
         format,
-        variantCount: nextVariants.length,
+        variantCount: 0,
         createdAt: Date.now()
       };
       persistHistory([session, ...history.filter((item) => item.id !== session.id)]);
+      const nextVariants = await waitForJob(data.job_id);
+      setVariants(nextVariants);
+      setStatus("complete");
+      persistHistory([{ ...session, variantCount: nextVariants.length }, ...history.filter((item) => item.id !== session.id)]);
       setTimeout(() => resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
     } catch (err: any) {
+      if (err?.name === "AbortError") return;
       setStatus("failed");
       setError(err?.message || "Generation failed");
     }
@@ -360,15 +409,10 @@ function StudioPageInner() {
     setStatus("running");
     setError(null);
     try {
-      const coreApiUrl = process.env.NEXT_PUBLIC_CORE_API_URL || "/core-api";
-      const response = await fetch(`${coreApiUrl}/ai/jobs/${encodeURIComponent(session.jobId)}`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data?.error || "Could not restore this session");
-      setVariants(data.variants || []);
+      setVariants(await waitForJob(session.jobId));
       setStatus("complete");
     } catch (err: any) {
+      if (err?.name === "AbortError") return;
       setStatus("failed");
       setError(err?.message || "Could not restore this session");
     }
@@ -424,6 +468,7 @@ function StudioPageInner() {
       <div className="grid gap-6 lg:grid-cols-[400px_1fr] lg:gap-10">
         {/* Control panel */}
         <section className="space-y-5 lg:sticky lg:top-24 lg:self-start">
+          {aiAvailable === false ? <p role="status" className="text-sm font-semibold text-black/60">Studio is temporarily unavailable. No credits will be charged.</p> : null}
           {!user ? (
             <div className="flex items-center justify-between gap-3 rounded-3xl border border-magenta/30 bg-magenta/[0.06] px-5 py-4">
               <p className="text-sm font-semibold text-[#1d1d1f]">Sign in to generate — new accounts get 50 free credits.</p>
@@ -578,7 +623,7 @@ function StudioPageInner() {
 
             <button
               onClick={generate}
-              disabled={status === "running"}
+              disabled={status === "running" || aiAvailable !== true}
               className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#1d1d1f] px-6 py-4 text-sm font-bold text-white transition hover:bg-cyan hover:text-charcoal disabled:opacity-60"
             >
               {status === "running" ? <Loader2 size={17} className="animate-spin" /> : <Wand2 size={17} />}

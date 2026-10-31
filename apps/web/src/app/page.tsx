@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, ArrowUpRight, ChevronLeft, ChevronRight, Flame, ShoppingBag, Sparkles, Wand2, Zap } from "lucide-react";
 import Link from "next/link";
 import { FeedCard } from "@/components/feed-card";
-import { categories as fallbackCategories, inspireTiles as fallbackTiles } from "@/lib/mock-data";
+import { Shapemaker } from "@/components/shapemaker";
 import { creditsFor, fetchCategories, fetchDesigns, toTile, type Tile } from "@/lib/catalog";
 import { categoryPhoto, designPhoto, heroPhoto } from "@/lib/artwork";
 
@@ -249,20 +249,28 @@ function HeroSlide({
 }
 
 export default function DooniqHome() {
-  const [categories, setCategories] = useState<string[]>(fallbackCategories);
-  const [tiles, setTiles] = useState<Tile[]>(fallbackTiles);
+  const [categories, setCategories] = useState<string[]>([]);
+  const [tiles, setTiles] = useState<Tile[]>([]);
+  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [catalogRetry, setCatalogRetry] = useState(0);
 
   useEffect(() => {
+    let active = true;
+    setCatalogLoading(true);
+    setCatalogError(null);
     const coreApiUrl = process.env.NEXT_PUBLIC_CORE_API_URL || "/core-api";
     Promise.all([fetchCategories(coreApiUrl), fetchDesigns(coreApiUrl, { limit: 100 })])
       .then(([apiCategories, apiDesigns]) => {
-        if (apiCategories.length && apiDesigns.length) {
+        if (active) {
           setCategories(apiCategories.map((category) => category.name));
           setTiles(apiDesigns.map((design) => toTile(design, apiCategories)));
         }
       })
-      .catch(() => {});
-  }, []);
+      .catch(() => { if (active) { setTiles([]); setCatalogError("Could not load the catalog."); } })
+      .finally(() => { if (active) setCatalogLoading(false); });
+    return () => { active = false; };
+  }, [catalogRetry]);
 
   const categoryTiles = useMemo(
     () => categories.map((category) => ({ name: category, tile: tiles.find((t) => t.category === category) })),
@@ -281,6 +289,10 @@ export default function DooniqHome() {
 
       {/* Hero — auto/manual carousel, MS Store-style peek on desktop */}
       <HeroCarousel />
+
+      {catalogLoading ? <p role="status" className="px-4 py-6 text-center text-sm text-black/50">Loading designs...</p> : null}
+      {catalogError ? <div role="alert" className="flex items-center justify-center gap-3 px-4 py-6 text-sm"><p>{catalogError}</p><button onClick={() => setCatalogRetry((value) => value + 1)} className="font-semibold underline">Retry</button></div> : null}
+      {!catalogLoading && !catalogError && !tiles.length ? <p className="px-4 py-6 text-center text-sm text-black/50">No published designs yet.</p> : null}
 
       {/* Shop by category — Snitch-style circles, Apple-clean spacing */}
       <section className="px-4 pt-12 sm:px-6 sm:pt-16 lg:px-10 2xl:px-16">
@@ -319,22 +331,24 @@ export default function DooniqHome() {
 
       {/* Studio editorial banner */}
       <section className="px-4 pt-12 sm:px-6 sm:pt-16 lg:px-10 2xl:px-16">
-        <Link href="/studio" className="group relative block overflow-hidden rounded-[28px] bg-[linear-gradient(118deg,#0b0f14,#12303a_55%,#0b0f14)] p-8 sm:rounded-[36px] sm:p-14">
-          <div className="absolute -right-20 -top-24 h-72 w-72 rounded-full bg-cyan/20 blur-3xl transition duration-700 group-hover:bg-cyan/30" />
-          <div className="absolute -bottom-24 right-40 h-56 w-56 rounded-full bg-magenta/15 blur-3xl" />
-          <div className="relative max-w-2xl">
-            <p className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.2em] text-cyan">
+        <div className="group relative grid items-center gap-6 overflow-hidden rounded-[28px] bg-[linear-gradient(118deg,#17152b,#30265b_65%,#17152b)] p-8 sm:rounded-[36px] sm:p-14 md:grid-cols-[1fr_240px] lg:grid-cols-[1fr_320px]">
+          <div className="absolute -right-20 -top-24 h-72 w-72 rounded-full bg-[#5b4bff]/25 blur-3xl" />
+          <div className="absolute -bottom-24 right-40 h-56 w-56 rounded-full bg-[#ffa778]/10 blur-3xl" />
+          <Link href="/studio" className="relative max-w-2xl">
+            <p className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.2em] text-[#c8c1ff]">
               <Zap size={12} /> Dooniq Studio
             </p>
             <h2 className="mt-5 text-3xl font-black tracking-tight text-white sm:text-5xl">Your idea. Three directions. Seconds.</h2>
             <p className="mt-4 max-w-lg text-sm leading-6 text-white/65 sm:text-base">
               Type a feeling, a format, a vibe — Studio generates distinct remixable directions you can refine, save, or send to a creator.
             </p>
-            <span className="mt-7 inline-flex items-center gap-2 rounded-full bg-cyan px-6 py-3 text-sm font-bold text-charcoal transition group-hover:gap-3">
+            <p className="mt-4 text-xs font-semibold tracking-wide text-[#c8c1ff]">Inspire. Customize. Own.</p>
+            <span className="mt-7 inline-flex items-center gap-2 rounded-full bg-[#e1dcff] px-6 py-3 text-sm font-bold text-[#17152b] transition group-hover:gap-3">
               Open Studio <ArrowRight size={16} />
             </span>
-          </div>
-        </Link>
+          </Link>
+          <Shapemaker className="mx-auto max-w-[280px] lg:max-w-[320px]" />
+        </div>
       </section>
 
       {/* Fresh drops — Pinterest masonry */}
@@ -377,4 +391,3 @@ export default function DooniqHome() {
     </main>
   );
 }
-

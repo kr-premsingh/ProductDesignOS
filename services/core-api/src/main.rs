@@ -21,6 +21,12 @@ async fn main() {
 
     let database_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set");
     let jwt_secret = std::env::var("JWT_SECRET").unwrap_or_else(|_| "dev-secret".to_string());
+    let public_url = routes::auth::public_base_url();
+    if public_url.starts_with("https://") && jwt_secret.len() < 32 {
+        panic!("Production JWT_SECRET must contain at least 32 bytes");
+    }
+    let public_origin = url::Url::parse(&public_url).expect("APP_PUBLIC_URL must be a valid URL")
+        .origin().ascii_serialization().parse::<axum::http::HeaderValue>().expect("APP_PUBLIC_URL origin must be valid");
     let admin_emails = std::env::var("ADMIN_EMAILS")
         .unwrap_or_default()
         .split(',')
@@ -28,7 +34,15 @@ async fn main() {
         .filter(|email| !email.is_empty())
         .collect();
     let pool = db::create_pool(&database_url).await;
-    let state = AppState { pool, jwt_secret, admin_emails, ai_provider: ai::provider_from_env() };
+    let asset_dir = std::env::var("ASSET_DIR").unwrap_or_else(|_| "/app/data/assets".to_string()).into();
+    tokio::fs::create_dir_all(&asset_dir).await.expect("asset directory must be writable");
+    let allow_demo_ai = std::env::var("ALLOW_DEMO_AI").as_deref() == Ok("true");
+    let ai_daily_limit = std::env::var("AI_DAILY_LIMIT").ok().and_then(|value| value.parse::<i64>().ok()).unwrap_or(5).clamp(1, 100);
+    let state = AppState {
+        pool, jwt_secret, admin_emails, ai_provider: ai::provider_from_env(), asset_dir,
+        allow_demo_ai, ai_slots: std::sync::Arc::new(tokio::sync::Semaphore::new(1)), ai_daily_limit,
+    };
+    routes::ai::recover_interrupted_jobs(&state).await.unwrap_or_else(|_| panic!("interrupted AI jobs must be reconciled"));
 
     let app = Router::new()
         .route("/health", get(routes::health::health))
@@ -44,11 +58,14 @@ async fn main() {
         .route("/admin/providers/:id/approve", post(routes::admin::approve_provider))
         .route("/waitlist", post(routes::public::join_waitlist))
         .route("/categories", get(routes::catalog::list_categories))
+        .route("/assets/:id", get(routes::assets::get_asset))
+        .route("/designs/:id", get(routes::catalog::get_design))
         .route(
             "/designs",
             get(routes::catalog::list_designs).post(routes::catalog::create_design),
         )
         .route("/ai/jobs", post(routes::ai::create_job))
+        .route("/ai/status", get(routes::ai::status))
         .route("/ai/jobs/:id", get(routes::ai::get_job))
         .route("/providers/onboard", post(routes::commerce::onboard_provider))
         .route("/offerings", get(routes::commerce::list_offerings).post(routes::commerce::create_offering))
@@ -57,6 +74,7 @@ async fn main() {
         .route("/orders/:id", axum::routing::patch(routes::commerce::update_order))
         .route("/orders/:id/messages", get(routes::commerce::list_messages).post(routes::commerce::create_message))
         .route("/designs/:id/like", post(routes::social::toggle_like))
+        .route("/designs/:id/interactions", get(routes::social::get_interactions))
         .route("/designs/:id/save", post(routes::social::toggle_save))
         .route("/designs/:id/visibility", axum::routing::patch(routes::social::set_design_visibility))
         .route("/designs/:id/purchase", post(routes::credits::purchase_design))
@@ -75,7 +93,11 @@ async fn main() {
         .route("/profiles/me/saved", get(routes::social::list_my_saved))
         .route("/me/state/:key", get(routes::user_state::get_state).put(routes::user_state::put_state))
         .with_state(state)
-        .layer(CorsLayer::permissive())
+        .layer(CorsLayer::new()
+            .allow_origin(public_origin)
+            .allow_methods([axum::http::Method::GET, axum::http::Method::POST, axum::http::Method::PUT, axum::http::Method::PATCH, axum::http::Method::DELETE])
+            .allow_headers([axum::http::header::AUTHORIZATION, axum::http::header::CONTENT_TYPE, axum::http::HeaderName::from_static("x-pdos-session")])
+            .allow_credentials(true))
         .layer(TraceLayer::new_for_http());
 
     let port: u16 = std::env::var("PORT")

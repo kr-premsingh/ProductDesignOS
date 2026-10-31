@@ -77,7 +77,7 @@ struct GoogleIdClaims {
 }
 
 #[derive(FromRow)]
-struct LinkedUser { id: String, username: String, email: String }
+struct LinkedUser { id: String, username: String, email: String, session_version: i32 }
 
 pub async fn status() -> Json<GoogleStatus> {
     Json(GoogleStatus { enabled: GoogleConfig::from_env().is_some() })
@@ -168,7 +168,7 @@ pub async fn callback(
 
     let user = find_or_create_google_user(&state, &claims).await?;
     let roles = fetch_roles(&state.pool, &user.id).await?;
-    let session_token = issue_token(&state.jwt_secret, &user.id, &user.username, &roles)?;
+    let session_token = issue_token(&state.jwt_secret, &user.id, &user.username, &roles, user.session_version)?;
     let mut response = Redirect::to(&format!("{}/", config.public_url)).into_response();
     auth::set_session_cookie(&mut response, &session_token)?;
     append_cookie(&mut response, &format!(
@@ -184,7 +184,7 @@ async fn find_or_create_google_user(state: &AppState, claims: &GoogleIdClaims) -
         .bind(&claims.sub).execute(&mut *tx).await?;
 
     if let Some(user) = sqlx::query_as::<_, LinkedUser>(
-        "SELECT u.id, u.username, u.email FROM oauth_accounts a JOIN users u ON u.id = a.user_id WHERE a.provider = 'google' AND a.subject = $1",
+        "SELECT u.id, u.username, u.email, u.session_version FROM oauth_accounts a JOIN users u ON u.id = a.user_id WHERE a.provider = 'google' AND a.subject = $1",
     ).bind(&claims.sub).fetch_optional(&mut *tx).await? {
         if state.admin_emails.iter().any(|email| email == &claims.email.to_lowercase()) {
             sqlx::query("INSERT INTO user_roles (user_id, role) SELECT $1, 'admin' WHERE NOT EXISTS (SELECT 1 FROM user_roles WHERE user_id = $1 AND role = 'admin')")
@@ -205,7 +205,9 @@ async fn find_or_create_google_user(state: &AppState, claims: &GoogleIdClaims) -
         ).bind(id).fetch_optional(&mut *tx).await?;
         if linked_subject.is_some() { return Err(AppError::Conflict("this account is linked to another Google identity".to_string())); }
         sqlx::query(
-            "UPDATE users SET verified = TRUE, display_name = COALESCE(display_name, $2), avatar_url = COALESCE(avatar_url, $3) WHERE id = $1",
+            "UPDATE users SET password_hash = CASE WHEN COALESCE(verified, FALSE) THEN password_hash ELSE NULL END,
+                session_version = session_version + 1, verified = TRUE,
+                display_name = COALESCE(display_name, $2), avatar_url = COALESCE(avatar_url, $3) WHERE id = $1",
         ).bind(id).bind(&claims.name).bind(&claims.picture).execute(&mut *tx).await?;
         id.clone()
     } else {
@@ -230,7 +232,7 @@ async fn find_or_create_google_user(state: &AppState, claims: &GoogleIdClaims) -
     sqlx::query(
         "INSERT INTO oauth_accounts (provider, subject, user_id, provider_email) VALUES ('google', $1, $2, $3)",
     ).bind(&claims.sub).bind(&user_id).bind(&claims.email).execute(&mut *tx).await?;
-    let user = sqlx::query_as::<_, LinkedUser>("SELECT id, username, email FROM users WHERE id = $1")
+    let user = sqlx::query_as::<_, LinkedUser>("SELECT id, username, email, session_version FROM users WHERE id = $1")
         .bind(&user_id).fetch_one(&mut *tx).await?;
     tx.commit().await?;
     Ok(user)

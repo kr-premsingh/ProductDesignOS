@@ -1,5 +1,95 @@
 # Home Server Deployment
 
+## Current Mac mini production
+
+The active deployment is the Mac mini, Compose project `dooniq-mac`, behind Cloudflare Tunnel. The direct-IP Linux instructions below are for the previous hosting option, not the current Mac setup. Do not open additional internet-facing ports for local inference.
+
+### Deploying the public-beta hardening changes
+
+Apply migrations 009, 010, and 013 before starting the new API against an existing database; production was previously missing the purchases/user-state tables. These schema migrations are idempotent and do not reseed the catalog. Keep production AI disabled until the native image server has been benchmarked on the Mac. Set a genuinely random JWT secret: the example value is not safe, even if it meets a length check. Rotate an example secret privately and expect existing sessions to require a fresh sign-in.
+
+```sh
+cd ~/ProductDesignOS
+sh scripts/backup-prod.sh
+docker compose -p dooniq-mac --env-file infra/prod/.env -f infra/prod/docker-compose.yml build core-api web
+docker compose -p dooniq-mac --env-file infra/prod/.env -f infra/prod/docker-compose.yml exec -T postgres \
+  sh -c 'exec psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < services/core-api/migrations/009_purchases.sql
+docker compose -p dooniq-mac --env-file infra/prod/.env -f infra/prod/docker-compose.yml exec -T postgres \
+  sh -c 'exec psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < services/core-api/migrations/010_user_state.sql
+docker compose -p dooniq-mac --env-file infra/prod/.env -f infra/prod/docker-compose.yml exec -T postgres \
+  sh -c 'exec psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < services/core-api/migrations/013_session_revocation.sql
+docker compose -p dooniq-mac --env-file infra/prod/.env -f infra/prod/docker-compose.yml up -d --no-deps core-api web
+curl --fail https://dooniq.com/core-api/health
+curl --fail https://dooniq.com/core-api/ai/status
+```
+
+The new `asset_data` volume stores uploaded/generated PNG/JPEG/WebP bytes. Do not use `down -v` in production. Existing inline images and remote URLs remain readable; the new store does not automatically rewrite the old catalog. Private file-backed images are authorized by the API, not exposed through a public static directory. Logout revokes all sessions for that account.
+
+### Local image generation
+
+GitHub Copilot Pro is a coding subscription, not the app's inference service. Ollama/text models alone do not provide image generation. The local adapter supports the OpenAI-compatible PNG API documented by [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp/tree/master/examples/server).
+
+Production now uses the native Metal server on the M5 Pro/24 GB Mac. The exact source revision and model checksums are recorded in `local-image-models.json`: FLUX.1-schnell Q4_0, T5 Q5_K_M, CLIP-L, and the matching FLUX VAE. All selected repositories declare Apache-2.0; the public VAE file was also matched by SHA-256 to the original publisher's VAE.
+
+Measured at 512x512, four Euler steps, diffusion on Metal and encoders/VAE on CPU: three standalone images took 37.3s, 35.5s, and 36.1s (108.8s total). A real production Studio job completed three private PNGs in 112.9s, persisted history, and charged exactly one credit. The backend reports about 10.2 GB of parameter memory; system memory free percentage was 39% after generation. These are small-beta measurements, not a concurrent-user capacity guarantee.
+
+Run inference natively on macOS for Metal acceleration, not inside the Linux API container. Reproduce the build on the Mac:
+
+```sh
+git clone --recursive https://github.com/leejet/stable-diffusion.cpp ~/stable-diffusion.cpp
+cd ~/stable-diffusion.cpp
+git checkout c6dfa9def12fd0cb36ac7149ba30a75792bedbf0
+git submodule update --init --recursive
+cmake -S . -B build -DSD_METAL=ON -DSD_SERVER_BUILD_FRONTEND=OFF -DSD_WEBP=OFF -DSD_WEBM=OFF -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
+./build/bin/sd-server --help
+cd ~/ProductDesignOS
+sh scripts/download-local-ai-mac.sh
+sh scripts/run-local-image-server-mac.sh
+```
+
+The downloader requires `jq` and verifies file sizes/hashes before use; CMake and jq are available through Homebrew. Keep models under `~/DooniqModels/flux-schnell`, outside Git. Run `sh scripts/benchmark-local-ai-mac.sh` against the private server to reproduce real PNG/pixel/latency checks; artifacts remain under `~/DooniqBenchmarks`. Rebenchmark after any source/model change. The API produces three sequential directions and imposes a 180-second timeout per provider call.
+
+Keep the native server reachable only from the Mac/Docker private network. Do not publish its port through Cloudflare, Caddy, or router forwarding. Confirm `GET /v1/models` reports a loaded model and test `POST /v1/images/generations` from the API container's network before setting these private `.env` values:
+
+```text
+AI_PROVIDER=local
+LOCAL_IMAGE_API_URL=http://host.docker.internal:1234
+AI_DAILY_LIMIT=5
+```
+
+Never set `ALLOW_DEMO_AI=true` in production. The public beta requires verified Google accounts for generation. A configured endpoint is not a proof that the server/model is healthy: perform a real generation, check refund behavior on failure, and benchmark it under the web/database load before inviting users. Reference-image conditioning is not implemented by this text-to-image adapter yet.
+
+The deployed API now probes loaded-model readiness before reporting Studio available or charging credits. If the model is warming up or unavailable, it rejects without charging. One job is active at a time; there is no waiting queue, and other submissions receive a busy response. Five jobs per verified account per rolling 24 hours are allowed; failed accepted attempts still count toward this limit. Three directions can be visually similar for a tightly constrained prompt, and output is not guaranteed to be print-ready or licensed for every proposed use.
+
+### Model service operations
+
+The managed user launch agent is `~/Library/LaunchAgents/com.dooniq.image-server.plist`. It uses `caffeinate` to prevent idle sleep while serving, restarts after failures, and logs privately under `~/Library/Logs/Dooniq/image-server.log`. The listener is `127.0.0.1:1234`; the API container reaches it through `host.docker.internal`. It is not routed through Caddy or Cloudflare.
+
+```sh
+launchctl print "gui/$(id -u)/com.dooniq.image-server"
+launchctl kickstart -k "gui/$(id -u)/com.dooniq.image-server"
+curl --fail http://127.0.0.1:1234/v1/models
+curl --fail https://dooniq.com/core-api/ai/status
+```
+
+Only prepare/activate an agent after stopping any temporary server using port 1234:
+
+```sh
+sh scripts/prepare-local-ai-agent-mac.sh
+launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/com.dooniq.image-server.plist
+```
+
+This is a login-session agent, not a root boot daemon. After a reboot, the Mac user must log in and Docker Desktop must be running; automatic password login was not configured. Do not add another large resident text model without measuring memory pressure alongside the image model. To disable Studio, set `AI_PROVIDER=disabled` privately in `infra/prod/.env` and run the existing Compose `up -d --no-deps core-api` command. To stop the native service, use `launchctl bootout "gui/$(id -u)/com.dooniq.image-server"`.
+
+This first worker implementation requires a single `core-api` instance: its generation semaphore and startup job recovery are not a distributed queue. Do not scale it or run another API against the production database concurrently. Add database-backed worker leases before a multi-instance deployment.
+
+### Backup and recovery gate
+
+Run `sh scripts/backup-prod.sh` on the Mac. It creates a private PostgreSQL custom dump, an image archive, and SHA-256 checksums under `~/DooniqBackups`, outside Git. Container names and backup destination can be overridden with `PDOS_POSTGRES_CONTAINER`, `PDOS_API_CONTAINER`, and `PDOS_BACKUP_ROOT` for isolated tests.
+
+Before public beta, schedule it daily, copy backups to private off-machine storage, and restore into an isolated database/asset directory. Verify checksum files, database row counts, and referenced images. A Docker volume or another folder on the Mac is not an off-machine backup. Backups contain personal data; restrict access and encrypt the off-machine copy. Do not restore over production without an explicit recovery plan.
+
 This production profile serves two sites behind Caddy on a Linux home server. Caddy terminates HTTPS automatically through Let's Encrypt and routes:
 
 

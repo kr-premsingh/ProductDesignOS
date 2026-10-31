@@ -8,7 +8,8 @@ $image = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAA
 
 $auth = Invoke-RestMethod -Method Post -Uri "$base/auth/signup" -ContentType "application/json" -Body (@{ username = $username; email = "$username@test.dev"; password = "testpass123"; role = "creator" } | ConvertTo-Json)
 $followerAuth = Invoke-RestMethod -Method Post -Uri "$base/auth/signup" -ContentType "application/json" -Body (@{ username = $followerName; email = "$followerName@test.dev"; password = "testpass123" } | ConvertTo-Json)
-$otherAuth = Invoke-RestMethod -Method Post -Uri "$base/auth/signup" -ContentType "application/json" -Body (@{ username = $otherName; email = "$otherName@test.dev"; password = "testpass123"; role = "creator" } | ConvertTo-Json)
+$otherEmail = if ($env:PDOS_TEST_ADMIN_EMAIL) { $env:PDOS_TEST_ADMIN_EMAIL } else { "$otherName@test.dev" }
+$otherAuth = Invoke-RestMethod -Method Post -Uri "$base/auth/signup" -ContentType "application/json" -Body (@{ username = $otherName; email = $otherEmail; password = "testpass123"; role = "creator" } | ConvertTo-Json)
 $headers = @{ Authorization = "Bearer $($auth.token)" }
 $followerHeaders = @{ Authorization = "Bearer $($followerAuth.token)" }
 $otherHeaders = @{ Authorization = "Bearer $($otherAuth.token)" }
@@ -16,6 +17,18 @@ $otherHeaders = @{ Authorization = "Bearer $($otherAuth.token)" }
 function Assert-True($condition, $message) {
   if (-not $condition) { throw $message }
 }
+
+Assert-True (-not ($otherAuth.user.roles -contains "admin")) "Unverified password signup granted admin privileges"
+$otherMe = Invoke-RestMethod -Uri "$base/auth/me" -Headers $otherHeaders
+Assert-True (-not ($otherMe.roles -contains "admin")) "Unverified account has administrative access"
+$adminRejected = $false
+try {
+  Invoke-RestMethod -Uri "$base/admin/providers" -Headers $otherHeaders | Out-Null
+} catch {
+  if ([int]$_.Exception.Response.StatusCode -ne 401) { throw }
+  $adminRejected = $true
+}
+Assert-True $adminRejected "Unverified account accessed the administrative API"
 
 Assert-True ($auth.user.verified -eq $false -and $null -eq $auth.user.avatar_url) "New password account verification or avatar defaults are incorrect"
 
@@ -30,6 +43,12 @@ Assert-True ($meWithAvatar.avatar_url -eq $avatarUrl -and $meWithAvatar.verified
 $design = Invoke-RestMethod -Method Post -Uri "$base/designs" -ContentType "application/json" -Headers $headers -Body (@{ category_slug = "posters"; title = "Uploaded poster test"; prompt = "Local upload smoke test"; asset_url = $image; visibility = "public"; tags = @("test", "poster") } | ConvertTo-Json)
 Write-Output "created: id=$($design.id) owner=$($design.owner_id) visibility=$($design.visibility)"
 Assert-True ($design.visibility -eq "public" -and $design.owner_id -eq $auth.user.id) "Uploaded design ownership or visibility is incorrect"
+Assert-True ($design.asset_url -eq "/core-api/assets/$($design.id)") "Upload bytes were not moved out of the database"
+$detail = Invoke-RestMethod "$base/designs/$($design.id)"
+Assert-True ($detail.id -eq $design.id -and $detail.asset_url -eq $design.asset_url) "Single-design endpoint did not return the published design"
+$storedImage = Invoke-WebRequest -Uri "$base/assets/$($design.id)"
+Assert-True ($storedImage.StatusCode -eq 200 -and "$($storedImage.Headers['Content-Type'])" -like "image/png*") "Stored public image was not served as PNG"
+Assert-True ("$($storedImage.Headers['X-Content-Type-Options'])" -eq "nosniff") "Stored image is missing content-type protection"
 
 $feed = Invoke-RestMethod "$base/designs?limit=100"
 $visible = $feed | Where-Object { $_.id -eq $design.id }
@@ -58,6 +77,40 @@ Assert-True (-not [bool]($suggestionsAfterFollow | Where-Object { $_.id -eq $aut
 
 $followedDesign = Invoke-RestMethod -Method Post -Uri "$base/designs" -ContentType "application/json" -Headers $headers -Body (@{ category_slug = "posters"; title = "New followed design"; asset_url = $image; visibility = "public" } | ConvertTo-Json)
 $privateDesign = Invoke-RestMethod -Method Post -Uri "$base/designs" -ContentType "application/json" -Headers $headers -Body (@{ category_slug = "posters"; title = "Private followed design"; asset_url = $image; visibility = "private" } | ConvertTo-Json)
+$privateImageRejected = $false
+try {
+  Invoke-WebRequest -Uri "$base/assets/$($privateDesign.id)" | Out-Null
+} catch {
+  if ([int]$_.Exception.Response.StatusCode -ne 404) { throw }
+  $privateImageRejected = $true
+}
+Assert-True $privateImageRejected "Private image was served anonymously"
+$privateDetailRejected = $false
+try {
+  Invoke-RestMethod "$base/designs/$($privateDesign.id)" | Out-Null
+} catch {
+  if ([int]$_.Exception.Response.StatusCode -ne 404) { throw }
+  $privateDetailRejected = $true
+}
+Assert-True $privateDetailRejected "Private design details were exposed anonymously"
+foreach ($kind in @('save', 'like')) {
+  $privateInteractionRejected = $false
+  try { Invoke-RestMethod -Method Post "$base/designs/$($privateDesign.id)/$kind" -Headers $followerHeaders | Out-Null } catch {
+    if ([int]$_.Exception.Response.StatusCode -ne 404) { throw }
+    $privateInteractionRejected = $true
+  }
+  Assert-True $privateInteractionRejected "Another user interacted with a private design"
+}
+$saveOther = Invoke-RestMethod -Method Post "$base/designs/$($otherDesign.id)/save" -Headers $followerHeaders
+Assert-True $saveOther.active "Public design was not saved"
+$otherInteraction = Invoke-RestMethod "$base/designs/$($otherDesign.id)/interactions" -Headers $followerHeaders
+Assert-True ($otherInteraction.saved -and -not $otherInteraction.owned) "Interaction status did not reflect the server state"
+Invoke-RestMethod -Method Patch "$base/designs/$($otherDesign.id)/visibility" -Headers $otherHeaders -ContentType "application/json" -Body '{"visibility":"private"}' | Out-Null
+$savedAfterPrivacyChange = Invoke-RestMethod "$base/profiles/me/saved" -Headers $followerHeaders
+Assert-True (-not ($savedAfterPrivacyChange.id -contains $otherDesign.id)) "Saved list exposed a design after it became private"
+Assert-True ((Invoke-RestMethod "$base/designs/$($privateDesign.id)" -Headers $headers).id -eq $privateDesign.id) "Owner could not read their private design"
+$ownedPrivateImage = Invoke-WebRequest -Uri "$base/assets/$($privateDesign.id)" -Headers $headers
+Assert-True ($ownedPrivateImage.StatusCode -eq 200) "Owner could not access their private image"
 $followingFeed = Invoke-RestMethod -Uri "$base/feed/following" -Headers $followerHeaders
 Assert-True ([bool]($followingFeed | Where-Object { $_.id -eq $followedDesign.id })) "Following feed omitted a followed creator's public design"
 Assert-True (-not [bool]($followingFeed | Where-Object { $_.id -eq $privateDesign.id })) "Following feed exposed a private design"
@@ -90,6 +143,15 @@ try {
   $invalidRejected = $true
 }
 Assert-True $invalidRejected "Invalid category was unexpectedly accepted"
+
+$invalidImageRejected = $false
+try {
+  Invoke-RestMethod -Method Post -Uri "$base/designs" -ContentType "application/json" -Headers $headers -Body (@{ category_slug = "posters"; title = "Invalid image"; asset_url = "data:image/png;base64,aGVsbG8=" } | ConvertTo-Json) | Out-Null
+} catch {
+  if ([int]$_.Exception.Response.StatusCode -ne 400) { throw }
+  $invalidImageRejected = $true
+}
+Assert-True $invalidImageRejected "Non-image bytes with an image prefix were accepted"
 
 $newUsername = "renamed$run"
 $renamedProfile = Invoke-RestMethod -Method Patch -Uri "$base/profiles/me" -ContentType "application/json" -Headers $headers -Body (@{ username = $newUsername } | ConvertTo-Json)

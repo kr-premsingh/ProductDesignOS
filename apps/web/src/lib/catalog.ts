@@ -42,6 +42,13 @@ export async function fetchCategories(baseUrl: string): Promise<ApiCategory[]> {
   return res.json();
 }
 
+export async function fetchDesign(baseUrl: string, id: string): Promise<ApiDesign | null> {
+  const response = await fetch(`${baseUrl}/designs/${encodeURIComponent(id)}`, { cache: "no-store" });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`design request failed: ${response.status}`);
+  return response.json();
+}
+
 export async function fetchDesigns(
   baseUrl: string,
   opts: { category?: string; limit?: number } = {}

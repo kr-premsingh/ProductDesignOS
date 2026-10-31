@@ -1,0 +1,77 @@
+.mascot {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 24px;
+  background: #f6f3ec;
+  color: #17152b;
+}
+
+.media {
+  aspect-ratio: 1;
+}
+
+.portrait,
+.video {
+  width: 100%;
+  height: auto;
+}
+
+.portrait:not([hidden]),
+.video:not([hidden]) {
+  display: block;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem 1rem;
+}
+
+.duration {
+  padding: 0 0.4rem;
+  color: #655f77;
+  font-size: 0.7rem;
+}
+
+.control {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0.625rem 1rem;
+  border: 1px solid #dcd8ed;
+  border-radius: 999px;
+  background: #fff;
+  color: #352b64;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.control:hover:not(:disabled) {
+  background: #efecff;
+}
+
+.control:focus-visible {
+  outline: 3px solid #5b4bff;
+  outline-offset: 4px;
+}
+
+.control:disabled {
+  color: #696178;
+  cursor: default;
+}
+
+.notice {
+  margin: 0;
+  padding: 0 1rem 1rem;
+  color: #655f77;
+  font-size: 0.75rem;
+  line-height: 1.5;
+}

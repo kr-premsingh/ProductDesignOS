@@ -18,3 +18,45 @@ jobs:
       - run: npm run typecheck
       - run: npm run test
       - run: npm run build
+
+  api-integration:
+    runs-on: ubuntu-latest
+    env:
+      PDOS_CORE_API_URL: http://127.0.0.1:14100
+      PDOS_TEST_AI_PROVIDER: local
+      PDOS_TEST_ALLOW_DEMO_AI: "true"
+      PDOS_TEST_AI_MOCK_URL: http://127.0.0.1:14101
+      PDOS_TEST_ADMIN_EMAIL: unverified-admin@test.dev
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker compose -p dooniq-launch-check -f infra/test-compose.yml up -d --build --wait
+      - name: API regression suite
+        shell: pwsh
+        run: |
+          $env:PDOS_TEST_COMPOSE_FILE = Join-Path $env:GITHUB_WORKSPACE 'infra/test-compose.yml'
+          ./scripts/test-credits.ps1
+          ./scripts/test-publish.ps1
+          ./scripts/test-auth.ps1
+          ./scripts/test-saved.ps1
+          ./scripts/test-state.ps1
+          ./scripts/test-orders.ps1
+          ./scripts/test-ai.ps1
+      - name: Disabled AI must not charge credits
+        shell: pwsh
+        run: |
+          $env:PDOS_TEST_AI_PROVIDER = 'disabled'
+          $env:PDOS_TEST_ALLOW_DEMO_AI = 'false'
+          docker compose -p dooniq-launch-check -f infra/test-compose.yml up -d --wait --force-recreate core-api
+          if ($LASTEXITCODE -ne 0) { throw 'Test stack update failed' }
+          ./scripts/test-ai.ps1
+      - name: Verified account required for public AI
+        shell: pwsh
+        run: |
+          $env:PDOS_TEST_ALLOW_DEMO_AI = 'false'
+          $env:PDOS_EXPECT_VERIFIED_GATE = 'true'
+          docker compose -p dooniq-launch-check -f infra/test-compose.yml up -d --wait --force-recreate core-api
+          if ($LASTEXITCODE -ne 0) { throw 'Test stack update failed' }
+          ./scripts/test-ai.ps1
+      - name: Remove isolated test data
+        if: always()
+        run: docker compose -p dooniq-launch-check -f infra/test-compose.yml down -v --remove-orphans

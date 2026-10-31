@@ -124,6 +124,7 @@ async fn toggle_interaction(
     design_id: &str,
     kind: &str,
 ) -> Result<Json<OkResponse>, AppError> {
+    crate::routes::catalog::visible_design(state, design_id, Some(user_id)).await?;
     let existing: Option<i32> = sqlx::query_scalar(
         "SELECT id FROM design_interactions WHERE user_id = $1 AND design_id = $2 AND type = $3",
     )
@@ -179,18 +180,37 @@ pub async fn list_my_saved(
     State(state): State<AppState>,
     current_user: CurrentUser,
 ) -> Result<Json<Vec<Design>>, AppError> {
-    let designs = sqlx::query_as::<_, Design>(
-        "SELECT d.id, d.owner_id, d.category_id, d.source_type, d.title, d.asset_url, d.prompt, d.visibility, d.tags, d.created_at
+        let visibility = crate::routes::catalog::DESIGN_VISIBILITY_SQL;
+        let query = format!("SELECT d.id, d.owner_id, d.category_id, d.source_type, d.title, d.asset_url, d.prompt, d.visibility, d.tags, d.created_at
          FROM design_interactions di
          JOIN designs d ON d.id = di.design_id
-         WHERE di.user_id = $1 AND di.type = 'save'
-         ORDER BY di.id DESC",
-    )
+            WHERE di.user_id = $1 AND di.type = 'save' AND ({visibility})
+            ORDER BY di.id DESC");
+        let designs = sqlx::query_as::<_, Design>(&query)
+        .bind(&current_user.id)
     .bind(&current_user.id)
     .fetch_all(&state.pool)
     .await?;
 
     Ok(Json(designs))
+}
+
+#[derive(serde::Serialize, sqlx::FromRow)]
+pub struct InteractionStatus {
+    pub liked: bool,
+    pub saved: bool,
+    pub owned: bool,
+}
+
+pub async fn get_interactions(State(state): State<AppState>, user: CurrentUser, Path(id): Path<String>) -> Result<Json<InteractionStatus>, AppError> {
+    crate::routes::catalog::visible_design(&state, &id, Some(&user.id)).await?;
+    let status = sqlx::query_as::<_, InteractionStatus>(
+        "SELECT EXISTS(SELECT 1 FROM design_interactions WHERE design_id=$1 AND user_id=$2 AND type='like') AS liked,
+            EXISTS(SELECT 1 FROM design_interactions WHERE design_id=$1 AND user_id=$2 AND type='save') AS saved,
+            (EXISTS(SELECT 1 FROM designs WHERE id=$1 AND owner_id=$2)
+                OR EXISTS(SELECT 1 FROM purchases WHERE design_id=$1 AND buyer_id=$2)) AS owned",
+    ).bind(&id).bind(&user.id).fetch_one(&state.pool).await?;
+    Ok(Json(status))
 }
 
 /// Toggle following another user.

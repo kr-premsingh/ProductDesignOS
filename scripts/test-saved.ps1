@@ -1,5 +1,5 @@
 $ErrorActionPreference = "Stop"
-$base = "http://localhost:4100"
+$base = if ($env:PDOS_CORE_API_URL) { $env:PDOS_CORE_API_URL } else { "http://localhost:4100" }
 $ts = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 $user = "saver$ts"
 
@@ -10,4 +10,5 @@ Invoke-RestMethod -Method Post -Uri "$base/designs/seed_merch_1/save" -Headers $
 Invoke-RestMethod -Method Post -Uri "$base/designs/seed_ui_2/save" -Headers $H | Out-Null
 $saved = Invoke-RestMethod "$base/profiles/me/saved" -Headers $H
 Write-Output "saved count: $($saved.Count)"
+if ($saved.Count -ne 2 -or -not ($saved.id -contains 'seed_merch_1') -or -not ($saved.id -contains 'seed_ui_2')) { throw "Saved designs did not persist correctly" }
 $saved | ForEach-Object { Write-Output "  - $($_.title)" }

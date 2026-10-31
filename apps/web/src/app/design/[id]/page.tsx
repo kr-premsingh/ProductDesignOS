@@ -8,26 +8,18 @@ import {
   BriefcaseBusiness,
   Check,
   ChevronRight,
-  Download,
   Heart,
   RotateCcw,
-  ShieldCheck,
   ShoppingBag,
   Sparkles,
-  Truck,
   Wand2,
   Zap
 } from "lucide-react";
 import { FeedCard } from "@/components/feed-card";
 import AuthModal from "@/components/auth-modal";
-import { categories as fallbackCategories, inspireTiles as fallbackTiles } from "@/lib/mock-data";
-import { creditsFor, fetchCategories, fetchDesigns, toTile, type Tile } from "@/lib/catalog";
-import { photoForId } from "@/lib/artwork";
+import { creditsFor, fetchCategories, fetchDesign, fetchDesigns, toTile, type Tile } from "@/lib/catalog";
 import { useAuth } from "@/lib/auth";
 
-function fallbackImage(seed: string, w = 1200, h = 1500) {
-  return photoForId(seed, w, h);
-}
 
 export default function DesignPage() {
   return (
@@ -42,11 +34,17 @@ function DesignPageInner() {
   const id = String(params?.id || "");
   const { user, token } = useAuth();
 
-  const [tiles, setTiles] = useState<Tile[]>(fallbackTiles);
-  const [tile, setTile] = useState<Tile | undefined>(() => fallbackTiles.find((t) => t.id === id));
+  const [tiles, setTiles] = useState<Tile[]>([]);
+  const [tile, setTile] = useState<Tile | undefined>();
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
+  const [imageError, setImageError] = useState(false);
   const [activeImage, setActiveImage] = useState(0);
   const [liked, setLiked] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [interactionPending, setInteractionPending] = useState(false);
+  const [interactionError, setInteractionError] = useState<string | null>(null);
   const [buyState, setBuyState] = useState<"idle" | "buying" | "owned" | "error">("idle");
   const [buyError, setBuyError] = useState<string | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
@@ -74,30 +72,73 @@ function DesignPageInner() {
   }
 
   useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setLoadError(null);
+    setTile(undefined);
+    setImageError(false);
+    setActiveImage(0);
     const coreApiUrl = process.env.NEXT_PUBLIC_CORE_API_URL || "/core-api";
-    Promise.all([fetchCategories(coreApiUrl), fetchDesigns(coreApiUrl, { limit: 100 })])
-      .then(([apiCategories, apiDesigns]) => {
-        if (!apiDesigns.length) return;
+    Promise.all([fetchCategories(coreApiUrl), fetchDesign(coreApiUrl, id), fetchDesigns(coreApiUrl, { limit: 100 })])
+      .then(([apiCategories, design, apiDesigns]) => {
+        if (!active) return;
         const apiTiles = apiDesigns.map((design) => toTile(design, apiCategories));
         setTiles(apiTiles);
-        const match = apiTiles.find((t) => t.id === id);
-        if (match) setTile(match);
+        setTile(design ? toTile(design, apiCategories) : undefined);
       })
-      .catch(() => {});
-  }, [id]);
+      .catch(() => { if (active) setLoadError("Could not load this design."); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [id, retry]);
 
   useEffect(() => {
+    let active = true;
+    setLiked(false);
+    setSaved(false);
+    setBuyState("idle");
+    setInteractionError(null);
+    setInteractionPending(false);
+    if (!token) return;
+    setInteractionPending(true);
+    const coreApiUrl = process.env.NEXT_PUBLIC_CORE_API_URL || "/core-api";
+    fetch(`${coreApiUrl}/designs/${encodeURIComponent(id)}/interactions`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Could not load saved state");
+        return response.json();
+      })
+      .then((data) => {
+        if (!active) return;
+        setLiked(Boolean(data.liked));
+        setSaved(Boolean(data.saved));
+        setBuyState(data.owned ? "owned" : "idle");
+      })
+      .catch((error) => { if (active) setInteractionError(error.message); })
+      .finally(() => { if (active) setInteractionPending(false); });
+    return () => { active = false; };
+  }, [id, token, retry]);
+
+  async function toggleInteraction(kind: "like" | "save") {
+    if (!token) { setAuthOpen(true); return; }
+    setInteractionPending(true);
+    setInteractionError(null);
     try {
-      setLiked(JSON.parse(localStorage.getItem("liked") || "[]").includes(id));
-      setSaved(JSON.parse(localStorage.getItem("saved") || "[]").includes(id));
-    } catch {}
-  }, [id]);
+      const coreApiUrl = process.env.NEXT_PUBLIC_CORE_API_URL || "/core-api";
+      const response = await fetch(`${coreApiUrl}/designs/${encodeURIComponent(id)}/${kind}`, { method: "POST", headers: { Authorization: `Bearer ${token}` } });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data?.error || "Could not update this design");
+      if (kind === "like") setLiked(Boolean(data.active)); else setSaved(Boolean(data.active));
+      toggleLocal(kind === "like" ? "liked" : "saved", Boolean(data.active));
+      window.dispatchEvent(new Event("dooniq:taste"));
+    } catch (error: any) {
+      setInteractionError(error?.message || "Could not update this design");
+    } finally { setInteractionPending(false); }
+  }
 
   const credits = tile ? creditsFor(tile.id) : 0;
 
   const gallery = useMemo(() => {
     if (!tile) return [];
-    return [tile.image, fallbackImage(`${tile.id}-alt-1`), fallbackImage(`${tile.id}-alt-2`), fallbackImage(`${tile.id}-alt-3`)];
+    return [tile.image];
   }, [tile]);
 
   const similar = useMemo(() => {
@@ -110,8 +151,9 @@ function DesignPageInner() {
   if (!tile) {
     return (
       <main className="mx-auto max-w-4xl px-4 py-24 text-center text-[#1d1d1f]">
-        <h1 className="text-2xl font-black">Design not found</h1>
-        <p className="mt-2 text-sm text-black/50">It may have been removed, or the link is off.</p>
+        <h1 className="text-2xl font-black">{loading ? "Loading design..." : loadError ? "Design unavailable" : "Design not found"}</h1>
+        <p className="mt-2 text-sm text-black/50">{loadError || (loading ? "" : "It may have been removed, or the link is off.")}</p>
+        {loadError ? <button onClick={() => setRetry((value) => value + 1)} className="mt-4 inline-flex items-center gap-2 font-semibold underline"><RotateCcw size={14} />Retry</button> : null}
         <Link href="/explore" className="mt-6 inline-flex items-center gap-2 rounded-full bg-[#1d1d1f] px-6 py-3 text-sm font-bold text-white">Back to Explore</Link>
       </main>
     );
@@ -147,17 +189,12 @@ function DesignPageInner() {
         <div className="lg:sticky lg:top-24 lg:self-start">
           <div className="overflow-hidden rounded-[28px] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.05),0_16px_44px_rgba(0,0,0,0.08)]">
             <div className="relative">
-              <img
+              {imageError ? <div role="alert" className="grid aspect-[4/5] place-content-center gap-3 text-center text-sm text-black/60"><p>Image unavailable.</p><button onClick={() => setRetry((value) => value + 1)} className="font-semibold underline">Retry</button></div> : <img
                 src={gallery[activeImage]}
                 alt={tile.title}
                 className="aspect-[4/5] w-full object-cover"
-                onError={(event) => {
-                  const img = event.currentTarget;
-                  if (img.dataset.fallback) return;
-                  img.dataset.fallback = "1";
-                  img.src = fallbackImage(tile.id);
-                }}
-              />
+                onError={() => setImageError(true)}
+              />}
               <span className="absolute left-4 top-4 inline-flex items-center gap-1.5 rounded-full bg-[#1d1d1f]/85 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-white backdrop-blur">
                 <Sparkles size={11} className="text-cyan" /> Remixable
               </span>
@@ -175,12 +212,7 @@ function DesignPageInner() {
                   src={src}
                   alt=""
                   className="h-full w-full object-cover"
-                  onError={(event) => {
-                    const img = event.currentTarget;
-                    if (img.dataset.fallback) return;
-                    img.dataset.fallback = "1";
-                    img.src = fallbackImage(`${tile.id}-thumb-${index}`, 200, 200);
-                  }}
+                  onError={(event) => { event.currentTarget.style.visibility = "hidden"; }}
                 />
               </button>
             ))}
@@ -200,12 +232,10 @@ function DesignPageInner() {
 
           <div className="mt-5 flex items-end gap-3">
             <p className="text-3xl font-black tracking-tight">{credits} <span className="text-base font-bold text-black/50">credits</span></p>
-            <p className="pb-1 text-sm text-black/40 line-through">{credits * 2} credits</p>
-            <span className="mb-1 rounded-full bg-lime px-2.5 py-1 text-[11px] font-black text-charcoal">LAUNCH PRICE</span>
           </div>
 
           <p className="mt-5 text-sm leading-6 text-black/60 sm:text-[15px] sm:leading-7">
-            {tile.remixPrompt || "A direction ready to make your own."} Remix it with AI into your format — poster, tee, social, wall art — or buy the finished piece from a vetted creator.
+            {tile.remixPrompt || "A direction ready to make your own."}
           </p>
 
           {/* Primary actions */}
@@ -228,13 +258,15 @@ function DesignPageInner() {
             {buyError ? <p className="text-center text-sm font-semibold text-magenta">{buyError}</p> : null}
             <div className="grid grid-cols-3 gap-3">
               <button
-                onClick={() => { const next = !liked; setLiked(next); toggleLocal("liked", next); }}
+                onClick={() => void toggleInteraction("like")}
+                disabled={interactionPending}
                 className={`inline-flex items-center justify-center gap-2 rounded-full border px-4 py-3 text-xs font-bold transition ${liked ? "border-magenta bg-magenta text-white" : "border-black/[0.12] bg-white text-black/70 hover:border-black/30"}`}
               >
                 <Heart size={15} /> {liked ? "Loved" : "Love"}
               </button>
               <button
-                onClick={() => { const next = !saved; setSaved(next); toggleLocal("saved", next); }}
+                onClick={() => void toggleInteraction("save")}
+                disabled={interactionPending}
                 className={`inline-flex items-center justify-center gap-2 rounded-full border px-4 py-3 text-xs font-bold transition ${saved ? "border-cyan bg-cyan text-charcoal" : "border-black/[0.12] bg-white text-black/70 hover:border-black/30"}`}
               >
                 <Bookmark size={15} /> {saved ? "Saved" : "Save"}
@@ -243,25 +275,9 @@ function DesignPageInner() {
                 <BriefcaseBusiness size={15} /> Hire creator
               </Link>
             </div>
+            {interactionError ? <p role="alert" className="text-center text-sm font-semibold text-magenta">{interactionError}</p> : null}
           </div>
 
-          {/* Assurance rows */}
-          <div className="mt-8 divide-y divide-black/[0.06] rounded-3xl border border-black/[0.08] bg-white shadow-sm">
-            {[
-              { icon: Download, title: "Instant export", body: "Download production-ready assets in your format after purchase." },
-              { icon: Truck, title: "Fulfilled by creators", body: tile.providerSuggestion === "digital" ? "Delivered digitally by the design owner." : "Printed, stitched, or built by vetted providers near you." },
-              { icon: RotateCcw, title: "Unlimited remixes", body: "Every purchase includes free AI variations for 30 days." },
-              { icon: ShieldCheck, title: "License included", body: "Personal and commercial usage rights on every bought design." }
-            ].map(({ icon: Icon, title, body }) => (
-              <div key={title} className="flex gap-4 p-4 sm:p-5">
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-black/[0.04] text-[#1d1d1f]"><Icon size={17} /></span>
-                <div>
-                  <p className="text-sm font-bold">{title}</p>
-                  <p className="mt-0.5 text-xs leading-5 text-black/50">{body}</p>
-                </div>
-              </div>
-            ))}
-          </div>
         </div>
       </div>
 

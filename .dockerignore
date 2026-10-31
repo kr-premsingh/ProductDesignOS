@@ -9,5 +9,9 @@ node_modules
 qdk-learning
 docs
 infra/prod/.env
+.env
+.env.*
+**/.env
+**/.env.*
 *.log
 .DS_Store

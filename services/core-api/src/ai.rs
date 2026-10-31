@@ -15,6 +15,7 @@ pub struct GeneratedVariant {
 #[async_trait::async_trait]
 pub trait AIProvider: Send + Sync {
     fn name(&self) -> &'static str;
+    async fn is_available(&self) -> bool { self.name() != "stub" }
     async fn remix(&self, prompt: &str) -> Result<Vec<GeneratedVariant>, String>;
 }
 
@@ -70,9 +71,12 @@ impl AIProvider for StubProvider {
 /// OpenAI image generation (gpt-image-1). One image per direction prompt so a
 /// job returns three genuinely distinct visual directions.
 pub struct OpenAiProvider {
-    api_key: String,
+    api_key: Option<String>,
     client: reqwest::Client,
     model: String,
+    endpoint: String,
+    provider_name: &'static str,
+    size: &'static str,
 }
 
 #[derive(serde::Deserialize)]
@@ -97,34 +101,57 @@ impl OpenAiProvider {
         let api_key = std::env::var("OPENAI_API_KEY").ok().filter(|k| !k.is_empty())?;
         let model = std::env::var("OPENAI_IMAGE_MODEL").unwrap_or_else(|_| "gpt-image-1".to_string());
         Some(Self {
-            api_key,
-            client: reqwest::Client::new(),
+            api_key: Some(api_key),
+            client: Self::client(),
             model,
+            endpoint: "https://api.openai.com/v1/images/generations".to_string(),
+            provider_name: "openai",
+            size: "1024x1024",
         })
     }
 
+    pub fn from_local_env() -> Option<Self> {
+        let base = std::env::var("LOCAL_IMAGE_API_URL").unwrap_or_else(|_| "http://host.docker.internal:1234".to_string());
+        let base = url::Url::parse(&base).ok()?;
+        if !matches!(base.scheme(), "http" | "https") { return None; }
+        Some(Self {
+            api_key: None,
+            client: Self::client(),
+            model: "sd-cpp-local".to_string(),
+            endpoint: base.join("/v1/images/generations").ok()?.to_string(),
+            provider_name: "local",
+            size: "512x512",
+        })
+    }
+
+    fn client() -> reqwest::Client {
+        reqwest::Client::builder()
+            .connect_timeout(std::time::Duration::from_secs(10))
+            .timeout(std::time::Duration::from_secs(180))
+            .build().expect("image HTTP client must be valid")
+    }
+
     async fn generate_image(&self, prompt: &str) -> Result<String, String> {
-        let res = self
-            .client
-            .post("https://api.openai.com/v1/images/generations")
-            .bearer_auth(&self.api_key)
-            .json(&serde_json::json!({
-                "model": self.model,
-                "prompt": prompt,
-                "n": 1,
-                "size": "1024x1024"
-            }))
+        let mut body = serde_json::json!({ "prompt": prompt, "n": 1, "size": self.size, "output_format": "png" });
+        if self.provider_name == "openai" { body["model"] = self.model.clone().into(); }
+        let mut request = self.client.post(&self.endpoint).json(&body);
+        if let Some(key) = &self.api_key { request = request.bearer_auth(key); }
+        let mut res = request
             .send()
             .await
             .map_err(|e| format!("openai request failed: {e}"))?;
 
         if !res.status().is_success() {
             let status = res.status();
-            let body = res.text().await.unwrap_or_default();
-            return Err(format!("openai error {status}: {}", &body[..body.len().min(300)]));
+            return Err(format!("image provider returned {status}"));
         }
 
-        let parsed: ImagesResponse = res.json().await.map_err(|e| format!("openai parse failed: {e}"))?;
+        let mut bytes = Vec::new();
+        while let Some(chunk) = res.chunk().await.map_err(|_| "image response failed")? {
+            if bytes.len() + chunk.len() > 12 * 1_048_576 { return Err("image response exceeds size limit".to_string()); }
+            bytes.extend_from_slice(&chunk);
+        }
+        let parsed: ImagesResponse = serde_json::from_slice(&bytes).map_err(|e| format!("image parse failed: {e}"))?;
         let datum = parsed.data.into_iter().next().ok_or("openai returned no images")?;
         if let Some(url) = datum.url {
             Ok(url)
@@ -139,7 +166,17 @@ impl OpenAiProvider {
 #[async_trait::async_trait]
 impl AIProvider for OpenAiProvider {
     fn name(&self) -> &'static str {
-        "openai"
+        self.provider_name
+    }
+
+    async fn is_available(&self) -> bool {
+        if self.provider_name != "local" { return true; }
+        let Ok(endpoint) = url::Url::parse(&self.endpoint) else { return false; };
+        let Ok(models_url) = endpoint.join("/v1/models") else { return false; };
+        let Ok(response) = self.client.get(models_url).timeout(std::time::Duration::from_secs(3)).send().await else { return false; };
+        if !response.status().is_success() { return false; }
+        let Ok(models) = response.json::<serde_json::Value>().await else { return false; };
+        models.get("data").and_then(|data| data.as_array()).is_some_and(|data| !data.is_empty())
     }
 
     async fn remix(&self, prompt: &str) -> Result<Vec<GeneratedVariant>, String> {
@@ -162,12 +199,19 @@ impl AIProvider for OpenAiProvider {
 /// Provider selection: AI_PROVIDER=openai with OPENAI_API_KEY set uses real image
 /// generation; anything else falls back to the zero-cost stub.
 pub fn provider_from_env() -> std::sync::Arc<dyn AIProvider> {
+    if std::env::var("AI_PROVIDER").as_deref() == Ok("local") {
+        if let Some(provider) = OpenAiProvider::from_local_env() {
+            tracing::info!("ai provider: local image server");
+            return std::sync::Arc::new(provider);
+        }
+        tracing::warn!("local image provider configuration is invalid; Studio will be unavailable");
+    }
     if std::env::var("AI_PROVIDER").as_deref() == Ok("openai") {
         if let Some(provider) = OpenAiProvider::from_env() {
             tracing::info!("ai provider: openai ({})", provider.model);
             return std::sync::Arc::new(provider);
         }
-        tracing::warn!("AI_PROVIDER=openai but OPENAI_API_KEY missing — falling back to stub");
+        tracing::warn!("OpenAI credentials missing; Studio will be unavailable unless demo mode is explicitly enabled");
     }
     std::sync::Arc::new(StubProvider)
 }

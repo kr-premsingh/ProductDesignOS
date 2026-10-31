@@ -1,0 +1,35 @@
+{
+  "model": "FLUX.1-schnell",
+  "server_revision": "c6dfa9def12fd0cb36ac7149ba30a75792bedbf0",
+  "weights": {
+    "diffusion": {
+      "name": "flux1-schnell-q4_0.gguf",
+      "url": "https://huggingface.co/leejet/FLUX.1-schnell-gguf/resolve/c7f665ddaf9f197ff493f41fc211f5480f5f19ac/flux1-schnell-q4_0.gguf",
+      "bytes": 6884606880,
+      "sha256": "4f30741d2bfc786c92934ce925fcb0a43df3441e76504b797c3d5d5f0878fa6f",
+      "license": "apache-2.0"
+    },
+    "t5": {
+      "name": "t5-v1_1-xxl-encoder-Q5_K_M.gguf",
+      "url": "https://huggingface.co/city96/t5-v1_1-xxl-encoder-gguf/resolve/005a6ea51a7d0b84d677b3e633bb52a8c85a83d9/t5-v1_1-xxl-encoder-Q5_K_M.gguf",
+      "bytes": 3386856640,
+      "sha256": "b51cbb10b1a7aac6dd1c3b62f0ed908bfd06e0b42d2f3577d43e061361f51dae",
+      "license": "apache-2.0"
+    },
+    "clip": {
+      "name": "clip_l.safetensors",
+      "url": "https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/6af2a98e3f615bdfa612fbd85da93d1ed5f69ef5/clip_l.safetensors",
+      "bytes": 246144152,
+      "sha256": "660c6f5b1abae9dc498ac2d21e1347d2abdb0cf6c0c0c8576cd796491d9a6cdd",
+      "license": "apache-2.0"
+    },
+    "vae": {
+      "name": "ae.safetensors",
+      "url": "https://huggingface.co/foxmail/flux_vae/resolve/255c674b959a762476b6e074d87e29c3fae2a3ea/ae.safetensors",
+      "bytes": 335304388,
+      "sha256": "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38",
+      "license": "apache-2.0",
+      "original": "https://huggingface.co/black-forest-labs/FLUX.1-schnell/blob/741f7c3ce8b383c54771c7003378a50191e9efe9/ae.safetensors"
+    }
+  }
+}

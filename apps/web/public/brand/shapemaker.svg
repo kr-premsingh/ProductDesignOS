@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="440" viewBox="0 0 420 440" fill="none" class="mascot" data-motion="still">
+  <title>Shapemaker, Dooniq's creative companion</title>
+  <desc>A confident indigo Q-shaped character with an open center, a sculpted tail and small grounded feet. Inspire. Customize. Own.</desc>
+  <defs>
+    <linearGradient id="front" x1="88" y1="48" x2="279" y2="341" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#BAAEFF"/>
+      <stop offset=".25" stop-color="#8974FF"/>
+      <stop offset=".58" stop-color="#6651F3"/>
+      <stop offset="1" stop-color="#4530BD"/>
+    </linearGradient>
+    <linearGradient id="depth" x1="120" y1="86" x2="334" y2="354" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6950E1"/>
+      <stop offset=".6" stop-color="#38258D"/>
+      <stop offset="1" stop-color="#271C67"/>
+    </linearGradient>
+    <linearGradient id="feet" x1="151" y1="332" x2="184" y2="421" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#4531B7"/>
+      <stop offset=".55" stop-color="#7660EF"/>
+      <stop offset="1" stop-color="#4932BD"/>
+    </linearGradient>
+    <linearGradient id="tail-front" x1="228" y1="263" x2="346" y2="359" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#AC98FF"/>
+      <stop offset=".35" stop-color="#8269FA"/>
+      <stop offset="1" stop-color="#6048DE"/>
+    </linearGradient>
+    <linearGradient id="tail-edge" x1="233" y1="282" x2="321" y2="376" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#5133BE"/>
+      <stop offset="1" stop-color="#342079"/>
+    </linearGradient>
+    <radialGradient id="ground-shade">
+      <stop stop-color="#211947" stop-opacity=".25"/>
+      <stop offset="1" stop-color="#211947" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <g id="ground" class="shadow">
+    <ellipse cx="213" cy="417" rx="142" ry="19" fill="url(#ground-shade)"/>
+  </g>
+  <g id="character" class="character">
+    <g id="legs">
+      <path d="M221 330c9 0 16 6 17 15l6 43c9 1 22 7 26 14 4 8-2 14-15 14h-28c-10 0-14-6-12-15l-6-51c-1-10 3-19 12-20Z" fill="url(#feet)"/>
+      <path d="M139 327c10 1 16 9 13 21l-11 40c15 5 25 10 29 17 3 7-3 11-15 11h-28c-14 0-23-5-20-13 2-7 10-12 17-16l1-40c0-12 5-21 14-20Z" fill="url(#feet)"/>
+      <path d="M111 407c11 5 32 6 49 2M221 409c12 3 30 3 42-1" stroke="#B8A6FF" stroke-opacity=".28" stroke-width="2.5" stroke-linecap="round"/>
+    </g>
+    <g id="body">
+      <path transform="translate(20 12)" fill-rule="evenodd" d="M194 46C117 38 51 96 44 181c-8 94 42 168 116 176 76 8 146-50 156-144 10-90-43-159-122-167Zm-10 71c42 2 66 40 59 93-6 55-36 89-75 85-40-3-64-47-58-94 6-50 34-87 74-84Z" fill="url(#depth)"/>
+      <path fill-rule="evenodd" d="M194 46C117 38 51 96 44 181c-8 94 42 168 116 176 76 8 146-50 156-144 10-90-43-159-122-167Zm-10 71c42 2 66 40 59 93-6 55-36 89-75 85-40-3-64-47-58-94 6-50 34-87 74-84Z" fill="url(#front)"/>
+      <path d="M62 154c17-60 64-98 119-98 34 0 59 11 79 32" stroke="#E7E0FF" stroke-opacity=".34" stroke-width="4" stroke-linecap="round"/>
+      <path d="M119 245c-12-43 1-88 26-111" stroke="#D2C4FF" stroke-opacity=".3" stroke-width="2.5" stroke-linecap="round"/>
+      <path d="M159 68c10-4 20-2 29 3M218 79c8-1 16 2 22 7" stroke="#49309D" stroke-opacity=".65" stroke-width="4.5" stroke-linecap="round"/>
+    </g>
+    <g id="eyes" class="eyes">
+      <ellipse cx="176" cy="91" rx="12" ry="18" transform="rotate(12 176 91)" fill="#271D52"/>
+      <ellipse cx="229" cy="102" rx="10.5" ry="16.5" transform="rotate(12 229 102)" fill="#271D52"/>
+      <ellipse cx="179" cy="85" rx="3.8" ry="6" transform="rotate(12 179 85)" fill="#F8F6FF"/>
+      <ellipse cx="232" cy="97" rx="3.3" ry="5.2" transform="rotate(12 232 97)" fill="#F8F6FF"/>
+      <circle cx="173" cy="102" r="1.8" fill="#A99AFF"/>
+      <circle cx="227" cy="112" r="1.5" fill="#A99AFF"/>
+    </g>
+    <g id="tail">
+      <path d="m218 266 86 89-3 21-91-93 8-17Z" fill="url(#tail-edge)"/>
+      <path d="m304 355 49-10-4 21-48 10 3-21Z" fill="#4C34B6"/>
+      <path d="m218 266 46-8 89 87-49 10-86-89Z" fill="url(#tail-front)"/>
+      <path d="m223 267 39-7 84 82" stroke="#E0D5FF" stroke-opacity=".35" stroke-width="2" stroke-linecap="round"/>
+    </g>
+  </g>
+</svg>
