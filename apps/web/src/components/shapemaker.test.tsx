@@ -112,14 +112,18 @@ function scene() {
 describe("Dooniq logo", () => {
   it.each([
     ["mark", "dooniq-mark.svg", "0 0 208 100"],
-    ["micro", "dooniq-micro.svg", "0 0 219 100"],
-    ["wordmark", "dooniq-wordmark.svg", "0 0 575.3 174"]
+    ["micro", "dooniq-micro.svg", "0 0 219 100"]
   ] as const)("uses the %s source artwork", (variant, file, viewBox) => {
     render(<DooniqLogo variant={variant} />);
     const logo = screen.getByRole("img", { name: "Dooniq" });
     expect(logo).toHaveAttribute("viewBox", viewBox);
     expect(logo).toHaveAttribute("color", "#5B4BFF");
     expect(logo.querySelector("use")).toHaveAttribute("href", `/brand/${file}?tailored#artwork`);
+  });
+
+  it("links to the separate company domain", () => {
+    render(<SiteFooter />);
+    expect(screen.getByRole("link", { name: "ProductDesignOS" })).toHaveAttribute("href", "https://productdesignos.com");
   });
 
   it("does not repeat an accessible name inside an already labelled link", () => {
@@ -132,11 +136,14 @@ describe("Dooniq logo", () => {
     render(<><SiteNav /><SiteFooter /></>);
     const homeLinks = screen.getAllByRole("link", { name: "Dooniq home" });
     expect(homeLinks).toHaveLength(2);
-    expect(homeLinks[0].querySelector("svg")).toHaveClass("w-[120px]");
+    expect(homeLinks[0].querySelector("svg")).toHaveClass("h-[42px]", "w-auto", "lg:h-[46px]");
     expect(homeLinks[1].querySelector("svg")).toHaveClass("w-36");
     for (const link of homeLinks) {
-      expect(link.querySelector("svg")).toHaveClass("h-auto", "text-[#1d1d1f]");
-      expect(link.querySelector("use")).toHaveAttribute("href", "/brand/dooniq-wordmark.svg?tailored#artwork");
+      const svg = link.querySelector("svg")!;
+      expect(svg).toHaveClass("text-[#1d1d1f]");
+      expect(svg).toHaveAttribute("viewBox", "0 0 575.3 174");
+      expect(svg.querySelectorAll("path")).toHaveLength(6);
+      expect(svg.querySelector("use, image")).toBeNull();
     }
   });
 });

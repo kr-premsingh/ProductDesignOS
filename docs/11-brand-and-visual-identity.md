@@ -30,7 +30,7 @@ compatibility. All public-facing copy, accessibility labels, artwork titles, and
 The [Instagram post pack](../apps/web/public/brand/qubi-instagram-posts.zip) contains the three
 campaign designs with Qubi naming and ready-to-use captions.
 
-[`DooniqLogo`](../apps/web/src/components/dooniq-logo.tsx) references these SVGs rather than maintaining another copy of the paths.
+[`DooniqLogo`](../apps/web/src/components/dooniq-logo.tsx) renders the six Tailored paths inline so they appear on first paint. The paths are generated from the charcoal master. The smaller emblems reference the SVG masters directly.
 The [mascot component](../apps/web/src/components/shapemaker.tsx) plays a deliberate activity:
 
 1. **Inspire:** lift and inspect a blank tile.
@@ -56,7 +56,7 @@ npm run brand:export
 npm run brand:export -- --check
 ```
 
-This regenerates the indigo, ink and white wordmarks, square app SVG and Micro favicon SVG. Import the app and maskable PNGs, Apple touch icon and ICO from the approved brand kit when the emblem changes. Update the public shell cache version in `apps/web/public/sw.js` when replacing cached icons or the offline page.
+This regenerates the inline letter paths, indigo, ink and white wordmarks, square app SVG and Micro favicon SVG. Import the app and maskable PNGs, Apple touch icon and ICO from the approved brand kit when the emblem changes. Update the public shell cache version in `apps/web/public/sw.js` when replacing cached icons or the offline page.
 The superseded tilting SVG animation is no longer generated or distributed.
 
 ### Rebuilding the 3D assets

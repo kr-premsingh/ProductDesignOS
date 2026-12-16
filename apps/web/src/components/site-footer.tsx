@@ -14,7 +14,7 @@ const companyLinks = [
   { label: "About", href: "/about" },
   { label: "Brand assets", href: "/brand" },
   { label: "Become a provider", href: "/provider/onboard" },
-  { label: "Company", href: "/company" }
+  { label: "ProductDesignOS", href: "https://productdesignos.com" }
 ];
 
 const legalLinks = [

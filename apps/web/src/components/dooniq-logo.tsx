@@ -1,5 +1,7 @@
+import { TailoredLetters } from "./tailored-letters";
+
 const artwork = {
-  wordmark: { file: "dooniq-wordmark.svg", viewBox: "0 0 575.3 174", width: 120, height: 36 },
+  wordmark: { file: null, viewBox: "0 0 575.3 174", width: 575.3, height: 174 },
   mark: { file: "dooniq-mark.svg", viewBox: "0 0 208 100", width: 52, height: 25 },
   micro: { file: "dooniq-micro.svg", viewBox: "0 0 219 100", width: 24, height: 11 }
 } as const;
@@ -20,6 +22,7 @@ export function DooniqLogo({
       width={width}
       height={height}
       viewBox={viewBox}
+      shapeRendering="geometricPrecision"
       color="#5B4BFF"
       className={className}
       role={decorative ? undefined : "img"}
@@ -27,7 +30,7 @@ export function DooniqLogo({
       aria-hidden={decorative || undefined}
       focusable="false"
     >
-      <use href={`/brand/${file}?tailored#artwork`} />
+      {file ? <use href={`/brand/${file}?tailored#artwork`} /> : <TailoredLetters />}
     </svg>
   );
 }
