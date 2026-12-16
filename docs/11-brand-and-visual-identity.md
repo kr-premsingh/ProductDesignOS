@@ -1,36 +1,22 @@
 # Brand & Visual Identity
 
-## Dooniq: Qubi
+## Dooniq
 
-The selected Dooniq mascot is **Qubi** (pronounced **KYOO-bee**): a confident, sculpted indigo Q-shaped companion.
-Its open counter expresses possibility; its decisive tail connects the character to the final
-letter of Dooniq and to the act of making an idea your own. The brand promise is
-**Inspire. Customize. Own.** This is a design interpretation, not an invented origin of the name.
-
-Use **"Qubi - your creative companion"** for the character and **"Ask Qubi"** for the planned
-AI chat assistant. The assistant is a future role, not a feature shipped by this identity update.
-Dooniq remains the platform name.
+**Inspire. Customize. Own.** The two o’s in the Tailored wordmark express the collaboration between AI precision and human taste. A geometric circle sits beside a more personal, hand-shaped imprint. Together they form the Lean emblem.
 
 ### Identity system
 
-- **Mark:** a simple Q with an open counter and a flat-ended diagonal tail. Use this, not the full mascot, for small icons.
-- **Wordmark:** custom lowercase vector lettering; no installed font is needed.
-- **Mascot:** a fuller, friendly Blender character with short velvet microfibers, a clean expressive face, warm hazel irises, soft brows, a gentle smile, and sturdy limbs. Keep its silhouette clearly Q-shaped, non-anatomical, positive, and family-friendly. The simplified SVG remains a print asset, not the web hero.
-- **Palette:** electric indigo `#5B4BFF`, midnight ink `#17152B`, canvas `#F6F3EC`, apricot `#FFA778`.
-- Use the announcement banner's charcoal `#1D1D1F` for the product header/footer logos, not pure black; retain the existing indigo and reversed variants elsewhere.
-- Use white or ink for one-color reproduction. Keep apricot as a supporting accent, not small text on white.
-- Keep clear space of at least one quarter of the mark's width. Minimum mark size: 16px. Minimum full lockup width: 114px.
-- Do not stretch, rotate, add glow to, or place the logo over busy imagery. Character shading must not carry over into the flat logo.
-- The product navigation, footer, favicon, and Studio promotion use Dooniq's identity. **ProductDesignOS retains its separate P mark and favicon.** Existing category accents are unchanged.
+- Use the outlined [Tailored wordmark](../apps/web/public/brand/dooniq-wordmark.svg) at 114 px or wider. It already includes the emblem. Use charcoal `#1D1D1F` in product navigation and the footer.
+- Use [Lean](../apps/web/public/brand/dooniq-mark.svg) at 32 px or wider and [Micro](../apps/web/public/brand/dooniq-micro.svg) from 16 to 31 px. Leave at least a quarter of the emblem’s width clear around it.
+- Use electric indigo `#5B4BFF`, midnight ink `#17152B`, canvas `#F6F3EC`, apricot `#FFA778`, charcoal and white. Keep apricot for accents. Use Inter for supporting copy. The product serves the font and its license from [type](../apps/web/public/brand/type).
+- Keep the logo flat and proportional on a quiet background. Reserve the Solid, Liquid and Air finishes for larger illustrations and campaign artwork.
+- ProductDesignOS keeps its own P mark and favicon. Existing category accents are unchanged.
 
 ### Assets and motion
 
-Preview the system, test playback/reduced motion, and download assets at **`/brand`**.
-The artwork is in [`apps/web/public/brand`](../apps/web/public/brand):
-[Q mark](../apps/web/public/brand/dooniq-mark.svg),
-[wordmark](../apps/web/public/brand/dooniq-wordmark.svg), and
-[flat Qubi mascot](../apps/web/public/brand/shapemaker.svg).
-Import these SVGs into Figma; the lettering is already outlined.
+Use [the brand page](https://dooniq.com/brand) to preview and download the [brand guide](../apps/web/public/brand/dooniq-brand-guide.pdf), logos, app and profile icons, material studies and social artwork. The vector masters import into Figma with no installed fonts.
+
+**Qubi** (pronounced **KYOO-bee**) is Dooniq’s creative companion, a sculpted indigo Q with soft velvet fibers, hazel eyes and a gentle smile. Use the character in the Studio and storytelling. The [flat mascot](../apps/web/public/brand/shapemaker.svg) is available for print. “Ask Qubi” is reserved for a future assistant.
 
 The web mascot uses [a rendered portrait](../apps/web/public/brand/shapemaker.png)
 and [an eight-second transparent VP9 WebM performance](../apps/web/public/brand/shapemaker-create.webm).
@@ -42,7 +28,7 @@ H.264/MP4 is not distributed because it would flatten this transparency.
 Existing `shapemaker` asset URLs, component filenames, and build-script paths remain stable for
 compatibility. All public-facing copy, accessibility labels, artwork titles, and download filenames use Qubi.
 The [Instagram post pack](../apps/web/public/brand/qubi-instagram-posts.zip) contains the three
-approved campaign designs with Qubi naming and ready-to-use captions.
+campaign designs with Qubi naming and ready-to-use captions.
 
 [`DooniqLogo`](../apps/web/src/components/dooniq-logo.tsx) references these SVGs rather than maintaining another copy of the paths.
 The [mascot component](../apps/web/src/components/shapemaker.tsx) plays a deliberate activity:
@@ -70,7 +56,7 @@ npm run brand:export
 npm run brand:export -- --check
 ```
 
-This regenerates the primary/ink/white lockups and favicon.
+This regenerates the indigo, ink and white wordmarks, square app SVG and Micro favicon SVG. Import the app and maskable PNGs, Apple touch icon and ICO from the approved brand kit when the emblem changes. Update the public shell cache version in `apps/web/public/sw.js` when replacing cached icons or the offline page.
 The superseded tilting SVG animation is no longer generated or distributed.
 
 ### Rebuilding the 3D assets

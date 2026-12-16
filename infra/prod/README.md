@@ -52,7 +52,7 @@ The review queue appears only at the bottom of an admin's own profile. Decisions
 
 ### Mobile and advertising
 
-Studio history uses a bounded, keyboard-accessible mobile sheet. Welcome messages describe the initial 50 credits and normal five-generation daily limit, not a daily credit refill. The install card, mascot icons, and public offline fallback provide PWA support. The service worker caches only the public offline page and app icons, never API responses, profiles, or private images.
+Studio history uses a bounded, keyboard-accessible mobile sheet. Welcome messages describe the initial 50 credits and normal five-generation daily limit, not a daily credit refill. The install card, Lean icons, and public offline fallback provide PWA support. The service worker caches only the public offline page and app icons, never API responses, profiles, or private images.
 
 The shared layout loads Google AdSense publisher `ca-pub-2740152924211240` asynchronously from the document head. No ad placements are inserted by this change. Configure AdSense approval, any legally required consent/CMP, and private/admin review page exclusions before enabling Auto ads.
 

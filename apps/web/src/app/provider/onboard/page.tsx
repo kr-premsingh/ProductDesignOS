@@ -136,7 +136,7 @@ export default function ProviderOnboardPage() {
             <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-black/40">Step 1</p>
             <h2 className="mt-1.5 text-2xl font-black tracking-tight sm:text-3xl">Apply as a provider</h2>
             <p className="mt-3 text-sm leading-6 text-black/55">
-              Tell us what you make and show us three pieces you're proud of. We review every application by hand — usually within a couple of days.
+              Tell us what you make and show us three pieces you&apos;re proud of. We review every application by hand — usually within a couple of days.
             </p>
             <div className="mt-6 space-y-3 text-sm text-black/55">
               {[

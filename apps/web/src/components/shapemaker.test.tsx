@@ -111,15 +111,15 @@ function scene() {
 
 describe("Dooniq logo", () => {
   it.each([
-    ["lockup", "dooniq-logo.svg", "0 0 380 80"],
-    ["mark", "dooniq-mark.svg", "0 0 80 80"],
-    ["wordmark", "dooniq-wordmark.svg", "0 0 280 80"]
+    ["mark", "dooniq-mark.svg", "0 0 208 100"],
+    ["micro", "dooniq-micro.svg", "0 0 219 100"],
+    ["wordmark", "dooniq-wordmark.svg", "0 0 575.3 174"]
   ] as const)("uses the %s source artwork", (variant, file, viewBox) => {
     render(<DooniqLogo variant={variant} />);
     const logo = screen.getByRole("img", { name: "Dooniq" });
     expect(logo).toHaveAttribute("viewBox", viewBox);
     expect(logo).toHaveAttribute("color", "#5B4BFF");
-    expect(logo.querySelector("use")).toHaveAttribute("href", `/brand/${file}#artwork`);
+    expect(logo.querySelector("use")).toHaveAttribute("href", `/brand/${file}?tailored#artwork`);
   });
 
   it("does not repeat an accessible name inside an already labelled link", () => {
@@ -128,12 +128,16 @@ describe("Dooniq logo", () => {
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
   });
 
-  it("keeps a smaller softer header lockup and the original footer charcoal", () => {
+  it("uses the Tailored wordmark in charcoal above the minimum width in both links", () => {
     render(<><SiteNav /><SiteFooter /></>);
     const homeLinks = screen.getAllByRole("link", { name: "Dooniq home" });
     expect(homeLinks).toHaveLength(2);
-    expect(homeLinks[0].querySelector("svg")).toHaveClass("h-7", "w-[133px]", "text-[#343438]");
-    expect(homeLinks[1].querySelector("svg")).toHaveClass("text-[#1d1d1f]");
+    expect(homeLinks[0].querySelector("svg")).toHaveClass("w-[120px]");
+    expect(homeLinks[1].querySelector("svg")).toHaveClass("w-36");
+    for (const link of homeLinks) {
+      expect(link.querySelector("svg")).toHaveClass("h-auto", "text-[#1d1d1f]");
+      expect(link.querySelector("use")).toHaveAttribute("href", "/brand/dooniq-wordmark.svg?tailored#artwork");
+    }
   });
 });
 

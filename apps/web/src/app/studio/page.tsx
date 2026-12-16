@@ -775,7 +775,7 @@ function StudioPageInner() {
                 </span>
                 <h2 className="mt-5 text-xl font-black tracking-tight">Your canvas is ready.</h2>
                 <p className="mt-2 text-sm leading-6 text-black/50">
-                  Describe what you're making, pick a source design from your saved or the feed, or upload a reference image — Studio drafts three distinct directions you can export, remix, or publish.
+                  Describe what you&apos;re making, pick a source design from your saved or the feed, or upload a reference image — Studio drafts three distinct directions you can export, remix, or publish.
                 </p>
                 <div className="mt-5 flex flex-wrap justify-center gap-2 text-[11px] font-semibold text-black/40">
                   <span className="inline-flex items-center gap-1 rounded-full bg-black/[0.05] px-3 py-1.5"><Lock size={11} /> Private by default</span>

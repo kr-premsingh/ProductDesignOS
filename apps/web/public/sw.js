@@ -1,5 +1,5 @@
-const CACHE='dooniq-public-shell-v1';
-const PUBLIC_FILES=['/offline.html','/brand/app/qubi-192.png','/brand/app/qubi-512.png'];
+const CACHE='dooniq-public-shell-v2';
+const PUBLIC_FILES=['/offline.html','/brand/app/icon-192.png','/brand/app/icon-512.png'];
 self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(PUBLIC_FILES)).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('dooniq-public-shell-')&&key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim()));});
 self.addEventListener('fetch',event=>{

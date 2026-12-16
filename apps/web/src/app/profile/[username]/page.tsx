@@ -177,7 +177,7 @@ export default function ProfilePage({ params }: { params: { username: string } }
   if (error) {
     return (
       <main className="mx-auto max-w-5xl px-4 py-24 text-center text-[#1d1d1f]">
-        <h1 className="text-2xl font-black tracking-tight">This portfolio isn't available.</h1>
+        <h1 className="text-2xl font-black tracking-tight">This portfolio isn&apos;t available.</h1>
         <p className="mt-3 text-sm text-black/50">The profile may not exist yet, or the connection was interrupted.</p>
         <Link href="/explore" className="mt-6 inline-flex items-center gap-2 rounded-full bg-[#1d1d1f] px-6 py-3 text-sm font-bold text-white">
           Back to Explore <ArrowRight size={15} />

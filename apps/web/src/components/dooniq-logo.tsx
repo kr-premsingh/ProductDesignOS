@@ -1,11 +1,11 @@
 const artwork = {
-  lockup: { file: "dooniq-logo.svg", viewBox: "0 0 380 80", width: 152, height: 32 },
-  mark: { file: "dooniq-mark.svg", viewBox: "0 0 80 80", width: 32, height: 32 },
-  wordmark: { file: "dooniq-wordmark.svg", viewBox: "0 0 280 80", width: 112, height: 32 }
+  wordmark: { file: "dooniq-wordmark.svg", viewBox: "0 0 575.3 174", width: 120, height: 36 },
+  mark: { file: "dooniq-mark.svg", viewBox: "0 0 208 100", width: 52, height: 25 },
+  micro: { file: "dooniq-micro.svg", viewBox: "0 0 219 100", width: 24, height: 11 }
 } as const;
 
 export function DooniqLogo({
-  variant = "lockup",
+  variant = "wordmark",
   className = "",
   decorative = false
 }: {
@@ -27,7 +27,7 @@ export function DooniqLogo({
       aria-hidden={decorative || undefined}
       focusable="false"
     >
-      <use href={`/brand/${file}#artwork`} />
+      <use href={`/brand/${file}?tailored#artwork`} />
     </svg>
   );
 }

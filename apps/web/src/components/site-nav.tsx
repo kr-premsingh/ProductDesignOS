@@ -63,12 +63,12 @@ function SiteNavInner() {
       <header className="sticky top-0 z-40 border-b border-black/[0.07] bg-[rgba(250,250,252,0.86)] shadow-[0_1px_0_rgba(0,0,0,0.03)] backdrop-blur-xl">
         <nav className="flex w-full flex-wrap items-center gap-3 px-4 py-3 sm:px-6 md:flex-nowrap md:justify-between lg:px-10 2xl:px-16">
           <Link href="/" aria-label="Dooniq home" className="flex min-w-0 flex-1 items-center py-1 md:flex-none">
-            <DooniqLogo decorative className="h-7 w-[133px] shrink-0 text-[#343438]" />
+            <DooniqLogo decorative className="h-auto w-[120px] shrink-0 text-[#1d1d1f]" />
           </Link>
 
-          <div className="hidden items-center gap-2 text-sm text-black/60 md:flex">
+          <div className="hidden items-center whitespace-nowrap text-[13px] text-black/60 md:flex lg:text-sm xl:gap-2">
             {links.map(({ label, href }) => (
-              <Link key={href} href={href} className="rounded-full px-3 py-2 transition hover:bg-black/[0.05] hover:text-black">
+              <Link key={href} href={href} className="rounded-full px-1.5 py-2 transition hover:bg-black/[0.05] hover:text-black lg:px-2 xl:px-3">
                 {label}
               </Link>
             ))}
@@ -78,15 +78,15 @@ function SiteNavInner() {
             {user ? (
               <>
                 <NotificationBell />
-                <Link href={`/profile/${user.username}`} className="hidden shrink-0 items-center gap-2 rounded-full border border-black/[0.1] bg-white px-3 py-2 text-sm text-[#1d1d1f] shadow-sm transition hover:border-cyan hover:text-cyan md:flex">
+                <Link href={`/profile/${user.username}`} className="hidden shrink-0 items-center gap-2 rounded-full border border-black/[0.1] bg-white px-3 py-2 text-sm text-[#1d1d1f] shadow-sm transition hover:border-cyan hover:text-cyan lg:flex">
                   <span className="relative grid h-6 w-6 shrink-0 place-items-center rounded-full bg-black/[0.05]">
                     {user.avatar_url ? <img src={user.avatar_url} alt="" className="h-full w-full rounded-full object-cover" /> : <User size={14} />}
                     {user.verified ? <BadgeCheck size={12} className="absolute -bottom-1 -right-1 rounded-full bg-white text-cyan" aria-label="Verified account" /> : null}
                   </span>
                   <span>Profile</span>
                 </Link>
-                <button onClick={() => logout()} className="hidden rounded-full px-3 py-2 text-sm text-black/60 hover:bg-black/[0.05] md:block">Sign out</button>
-                <div className="relative md:hidden">
+                <button onClick={() => logout()} className="hidden rounded-full px-3 py-2 text-sm text-black/60 hover:bg-black/[0.05] lg:block">Sign out</button>
+                <div className="relative lg:hidden">
                   <button
                     onClick={(event) => {
                       event.stopPropagation();

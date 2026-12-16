@@ -5,14 +5,33 @@ jest.mock("@/components/shapemaker", () => ({
   Shapemaker: () => <div aria-label="Qubi mascot" />
 }));
 
-describe("Qubi brand page", () => {
-  it("uses the chosen name in visible copy and search metadata", () => {
+describe("Dooniq brand page", () => {
+  it("presents Tailored and Lean with Qubi as the companion", () => {
     const { container } = render(<BrandPage />);
-    expect(metadata.title).toBe("Dooniq Brand | Meet Qubi");
+    expect(metadata.title).toContain("Dooniq Brand");
+    expect(metadata.description).toContain("Tailored wordmark, Lean emblem");
     expect(metadata.description).toContain("Meet Qubi");
-    expect(screen.getByText(/Meet Qubi\. Soft velvet/)).toBeInTheDocument();
-    expect(screen.getByText("01 / Qubi")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Meet Qubi." })).toBeInTheDocument();
+    expect(screen.getByText("01 / Tailored and Lean")).toBeInTheDocument();
+    expect(container.querySelectorAll('use[href*="dooniq-micro.svg"]')).toHaveLength(2);
     expect(container.textContent).not.toMatch(/shapemaker/i);
+  });
+
+  it.each([
+    ["Tailored wordmark", "dooniq-logo.svg"],
+    ["Lean emblem", "dooniq-mark.svg"],
+    ["Micro emblem", "dooniq-micro.svg"],
+    ["App icon for stores", "app/icon-1024.png"],
+    ["Link preview", "social/dooniq-tailored.png"],
+    ["Brand guide", "dooniq-brand-guide.pdf"],
+    ["Solid", "materials/solid.webp"],
+    ["Liquid", "materials/liquid.webp"],
+    ["Air", "materials/air.webp"]
+  ])("provides the %s asset", (label, file) => {
+    render(<BrandPage />);
+    const link = screen.getByRole("link", { name: new RegExp(label) });
+    expect(link).toHaveAttribute("href", `/brand/${file}`);
+    expect(link).toHaveAttribute("download");
   });
 
   it.each([

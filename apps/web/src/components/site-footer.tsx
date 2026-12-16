@@ -35,7 +35,7 @@ export function SiteFooter() {
         <div className="grid gap-10 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
           <div>
             <Link href="/" aria-label="Dooniq home" className="inline-flex items-center py-1">
-              <DooniqLogo decorative className="h-8 w-[152px] text-[#1d1d1f]" />
+              <DooniqLogo decorative className="h-auto w-36 text-[#1d1d1f]" />
             </Link>
             <p className="mt-4 max-w-xs text-sm leading-6 text-black/50">
               Inspire. Customize. Own. Make inspiration uniquely yours.

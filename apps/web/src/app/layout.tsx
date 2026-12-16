@@ -14,18 +14,35 @@ function isCompanyRequest() {
 }
 
 export function generateMetadata(): Metadata {
+  if (isCompanyRequest()) {
+    return {
+      title: "ProductDesignOS",
+      icons: { icon: [{ url: "/brand/productdesignos-icon.svg", type: "image/svg+xml" }] }
+    };
+  }
+
+  const card = {
+    url: "https://dooniq.com/brand/social/dooniq-tailored.png",
+    width: 1200,
+    height: 630,
+    alt: "Dooniq. Inspire. Customize. Own."
+  };
   return {
     title: "Dooniq",
     description: "Make inspiration uniquely yours.",
-    manifest: isCompanyRequest() ? undefined : "/manifest.webmanifest",
-    appleWebApp: isCompanyRequest() ? undefined : { capable: true, title: "Dooniq", statusBarStyle: "default" },
-    other: isCompanyRequest() ? undefined : { "mobile-web-app-capable": "yes" },
+    openGraph: { type: "website", siteName: "Dooniq", images: [card] },
+    twitter: { card: "summary_large_image", images: [card] },
+    manifest: "/manifest.webmanifest",
+    appleWebApp: { capable: true, title: "Dooniq", statusBarStyle: "default" },
+    other: { "mobile-web-app-capable": "yes" },
     icons: {
-      icon: [{
-        url: isCompanyRequest() ? "/brand/productdesignos-icon.svg" : "/brand/app/qubi-32.png",
-        type: isCompanyRequest() ? "image/svg+xml" : "image/png"
-      }],
-      apple: [{ url: "/brand/app/qubi-180.png", sizes: "180x180", type: "image/png" }]
+      icon: [
+        { url: "/brand/app/favicon.ico", sizes: "any" },
+        { url: "/brand/app/favicon-16.png", sizes: "16x16", type: "image/png" },
+        { url: "/brand/app/favicon-32.png", sizes: "32x32", type: "image/png" },
+        { url: "/brand/app/favicon.svg", type: "image/svg+xml" }
+      ],
+      apple: [{ url: "/brand/app/apple-touch-icon.png", sizes: "180x180", type: "image/png" }]
     }
   };
 }
